@@ -7,9 +7,9 @@
 
 ## 2. GitHub-Client
 
-- [ ] 2.1 Client auf Basis der HA-aiohttp-Session implementieren: Repository und Branch prüfen, Ref/Commit/Tree lesen, Tree mit `base_tree` erzeugen (inkl. Löschungen per `sha: null`), Commit erzeugen, Ref ohne `force` aktualisieren; mit Unit-Tests gegen gemockte HTTP-Antworten verifizieren
-- [ ] 2.2 Fehler klassifizieren (Token ungültig, Repository/Branch nicht gefunden, nicht erreichbar, non-fast-forward) und bei non-fast-forward einmal mit frischem Basis-Commit wiederholen; mit Tests für jede Fehlerklasse verifizieren
-- [ ] 2.3 Lokale Git-Blob-SHA-Berechnung implementieren und mit einem Test gegen eine bekannte SHA (z. B. aus `git hash-object`) verifizieren
+- [x] 2.1 Client auf Basis der HA-aiohttp-Session implementieren: Repository und Branch prüfen, Ref/Commit/Tree lesen, Tree mit `base_tree` erzeugen (inkl. Löschungen per `sha: null`), Commit erzeugen, Ref ohne `force` aktualisieren; mit Unit-Tests gegen gemockte HTTP-Antworten verifizieren
+- [x] 2.2 Fehler klassifizieren (Token ungültig, Repository/Branch nicht gefunden, nicht erreichbar, non-fast-forward) und bei non-fast-forward einmal mit frischem Basis-Commit wiederholen; mit Tests für jede Fehlerklasse verifizieren
+- [x] 2.3 Lokale Git-Blob-SHA-Berechnung implementieren und mit einem Test gegen eine bekannte SHA (z. B. aus `git hash-object`) verifizieren
 
 ## 3. Dashboard-Daten lesen und exportieren
 
