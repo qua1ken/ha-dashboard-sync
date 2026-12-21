@@ -18,10 +18,10 @@
 
 ## 4. Einrichtung und Optionen
 
-- [ ] 4.1 Config Flow (Repository, Branch, Token) mit Zugriffsprüfung implementieren; mit Tests für Erfolg, ungültiges Token und fehlendes Repository/Branch verifizieren (Spec: Einrichtung über die Oberfläche)
-- [ ] 4.2 Options Flow mit Ausschlussliste (Mehrfachauswahl aller UI-Dashboards) und Ruhezeit (1–1440 Minuten, Standard 5) implementieren; mit Tests verifizieren, dass YAML-Dashboards nicht angeboten werden und Änderungen übernommen werden
+- [x] 4.1 Config Flow (Repository, Branch, Token) mit Zugriffsprüfung implementieren; mit Tests für Erfolg, ungültiges Token und fehlendes Repository/Branch verifizieren (Spec: Einrichtung über die Oberfläche)
+- [x] 4.2 Options Flow mit Ausschlussliste (Mehrfachauswahl aller UI-Dashboards) und Ruhezeit (1–1440 Minuten, Standard 5) implementieren; mit Tests verifizieren, dass YAML-Dashboards nicht angeboten werden und Änderungen übernommen werden
 - [ ] 4.3 Reauth-Flow zum Erneuern des Tokens implementieren und per Test verifizieren, dass danach ein Sync wieder möglich ist
-- [ ] 4.4 Deutsche und englische Texte für alle Flows und Fehler in `strings.json`/`translations/` ergänzen und prüfen, dass `hassfest` bzw. die Übersetzungsprüfung ohne Fehler durchläuft
+- [x] 4.4 Deutsche und englische Texte für alle Flows und Fehler in `strings.json`/`translations/` ergänzen und prüfen, dass `hassfest` bzw. die Übersetzungsprüfung ohne Fehler durchläuft
 
 ## 5. Ausstehend-Zustand und Ruhezeit
 

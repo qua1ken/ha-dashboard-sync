@@ -1,3 +1,60 @@
 {
-  "title": "Dashboard Sync"
+  "title": "Dashboard Sync",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect GitHub repository",
+        "description": "Dashboards are backed up to this repository. Use a private repository and a fine-grained token that only has **Contents: Read and write** access to it.",
+        "data": {
+          "repository": "Repository",
+          "branch": "Branch",
+          "token": "Access token"
+        },
+        "data_description": {
+          "repository": "In the form `owner/name`, e.g. `jane/ha-dashboards`.",
+          "branch": "Must already exist. An empty repository needs at least one commit, e.g. a README.",
+          "token": "Fine-grained personal access token with Contents: Read and write."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Renew access token",
+        "description": "GitHub rejected the token for {repository}. Enter a new token.",
+        "data": {
+          "token": "Access token"
+        }
+      }
+    },
+    "error": {
+      "invalid_repository": "Enter the repository as `owner/name`.",
+      "invalid_auth": "The token was rejected by GitHub.",
+      "no_write_access": "The token cannot write to this repository.",
+      "repository_not_found": "Repository not found, or the token has no access to it.",
+      "branch_not_found": "Branch not found. An empty repository needs at least one commit.",
+      "not_found": "Not found on GitHub.",
+      "cannot_connect": "Could not connect to GitHub.",
+      "rate_limited": "GitHub rate limit reached. Try again later.",
+      "conflict": "The branch was changed at the same time. Try again.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This repository is already configured.",
+      "single_instance_allowed": "Dashboard Sync is already set up.",
+      "reauth_successful": "The access token was updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Dashboard Sync options",
+        "data": {
+          "excluded_dashboards": "Do not back up these dashboards",
+          "quiet_period": "Quiet period"
+        },
+        "data_description": {
+          "excluded_dashboards": "All other dashboards are backed up, including ones you create later. Files of excluded dashboards stay in the repository unchanged.",
+          "quiet_period": "Minutes without further dashboard changes before the backup runs."
+        }
+      }
+    }
+  }
 }

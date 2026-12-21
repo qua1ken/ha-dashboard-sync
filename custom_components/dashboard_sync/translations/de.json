@@ -1,3 +1,60 @@
 {
-  "title": "Dashboard Sync"
+  "title": "Dashboard Sync",
+  "config": {
+    "step": {
+      "user": {
+        "title": "GitHub-Repository verbinden",
+        "description": "Die Dashboards werden in dieses Repository gesichert. Verwende ein privates Repository und ein Fine-grained Token, das nur **Contents: Read and write** auf dieses Repository hat.",
+        "data": {
+          "repository": "Repository",
+          "branch": "Branch",
+          "token": "Zugriffstoken"
+        },
+        "data_description": {
+          "repository": "In der Form `besitzer/name`, z. B. `anna/ha-dashboards`.",
+          "branch": "Muss bereits existieren. Ein leeres Repository braucht mindestens einen Commit, z. B. eine README.",
+          "token": "Fine-grained Personal Access Token mit Contents: Read and write."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Zugriffstoken erneuern",
+        "description": "GitHub hat das Token für {repository} abgelehnt. Gib ein neues Token ein.",
+        "data": {
+          "token": "Zugriffstoken"
+        }
+      }
+    },
+    "error": {
+      "invalid_repository": "Gib das Repository als `besitzer/name` an.",
+      "invalid_auth": "GitHub hat das Token abgelehnt.",
+      "no_write_access": "Das Token darf nicht in dieses Repository schreiben.",
+      "repository_not_found": "Repository nicht gefunden, oder das Token hat keinen Zugriff darauf.",
+      "branch_not_found": "Branch nicht gefunden. Ein leeres Repository braucht mindestens einen Commit.",
+      "not_found": "Bei GitHub nicht gefunden.",
+      "cannot_connect": "Keine Verbindung zu GitHub.",
+      "rate_limited": "GitHub-Anfragelimit erreicht. Versuche es später erneut.",
+      "conflict": "Der Branch wurde gleichzeitig geändert. Versuche es erneut.",
+      "unknown": "Unerwarteter Fehler."
+    },
+    "abort": {
+      "already_configured": "Dieses Repository ist bereits eingerichtet.",
+      "single_instance_allowed": "Dashboard Sync ist bereits eingerichtet.",
+      "reauth_successful": "Das Zugriffstoken wurde aktualisiert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Dashboard-Sync-Optionen",
+        "data": {
+          "excluded_dashboards": "Diese Dashboards nicht sichern",
+          "quiet_period": "Ruhezeit"
+        },
+        "data_description": {
+          "excluded_dashboards": "Alle anderen Dashboards werden gesichert, auch solche, die du später anlegst. Dateien ausgeschlossener Dashboards bleiben unverändert im Repository.",
+          "quiet_period": "Minuten ohne weitere Dashboard-Änderung, bevor gesichert wird."
+        }
+      }
+    }
+  }
 }

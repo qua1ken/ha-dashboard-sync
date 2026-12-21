@@ -6,9 +6,9 @@ Schreibt Änderungen über die Git-Data-API als einen einzigen Commit
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import hashlib
 import logging
-from dataclasses import dataclass
 from typing import Any
 
 import aiohttp

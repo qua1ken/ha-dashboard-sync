@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
-import itertools
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+import hashlib
 from http import HTTPStatus
+import itertools
+import re
 from typing import Any
 
 from aiohttp import ClientError
