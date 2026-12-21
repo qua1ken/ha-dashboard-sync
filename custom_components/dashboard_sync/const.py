@@ -1,0 +1,28 @@
+"""Konstanten für Dashboard Sync."""
+
+from __future__ import annotations
+
+from typing import Final
+
+DOMAIN: Final = "dashboard_sync"
+
+CONF_REPOSITORY: Final = "repository"
+CONF_BRANCH: Final = "branch"
+CONF_TOKEN: Final = "token"
+CONF_EXCLUDED: Final = "excluded_dashboards"
+CONF_QUIET_PERIOD: Final = "quiet_period"
+
+DEFAULT_BRANCH: Final = "main"
+DEFAULT_QUIET_PERIOD: Final = 5  # Minuten
+MIN_QUIET_PERIOD: Final = 1
+MAX_QUIET_PERIOD: Final = 1440
+
+# url_path, unter dem das Standard-Dashboard geführt wird
+DEFAULT_DASHBOARD: Final = "lovelace"
+
+ISSUE_SYNC_PENDING: Final = "sync_pending"
+ISSUE_SYNC_FAILED: Final = "sync_failed"
+
+SERVICE_SYNC_NOW: Final = "sync_now"
+
+DEFAULT_AUTHOR: Final = "Home Assistant"

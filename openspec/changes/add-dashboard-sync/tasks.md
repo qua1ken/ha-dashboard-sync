@@ -2,7 +2,7 @@
 
 ## 1. Projektgerüst
 
-- [ ] 1.1 HACS-Repository-Struktur anlegen (`custom_components/dashboard_sync/` mit `__init__.py`, `manifest.json`, `const.py`, `strings.json`, `translations/de.json`, `translations/en.json`; im Root `hacs.json`, `README.md`) und prüfen, dass `manifest.json` und `hacs.json` gültiges JSON mit Domain, Version und Mindest-HA-Version sind
+- [x] 1.1 HACS-Repository-Struktur anlegen (`custom_components/dashboard_sync/` mit `__init__.py`, `manifest.json`, `const.py`, `strings.json`, `translations/de.json`, `translations/en.json`; im Root `hacs.json`, `README.md`) und prüfen, dass `manifest.json` und `hacs.json` gültiges JSON mit Domain, Version und Mindest-HA-Version sind
 - [ ] 1.2 Testumgebung mit `pytest-homeassistant-custom-component` einrichten (`requirements_test.txt`, `pyproject.toml`/`setup.cfg`, `tests/conftest.py`) und prüfen, dass ein leerer Testlauf mit `pytest` grün ist
 
 ## 2. GitHub-Client
