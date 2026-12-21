@@ -47,7 +47,7 @@
 
 - [x] 8.1 README mit Installation über HACS, Anlegen eines Fine-grained Tokens (nur `Contents: Read & Write` auf das Ziel-Repo), Empfehlung privates Repository und Beispiel der Repository-Struktur schreiben; prüfen, dass die Schritte zu den Feldern im Config Flow passen
 - [x] 8.2 Gesamtlauf: `pytest`, `ruff` und `hassfest` (HACS-Action bzw. lokal) laufen fehlerfrei
-- [ ] 8.3 Manueller Test in einer echten HA-Instanz mit Test-Repository: Einrichtung, erste Sicherung, Dashboard ändern → Hinweis erscheint → Commit nach Ruhezeit, „Beheben“ sofort, Token entziehen → „Sync fehlgeschlagen“, Dashboard löschen → Datei entfernt
+- [x] 8.3 Manueller Test in einer echten HA-Instanz mit Test-Repository: Einrichtung, erste Sicherung, Dashboard ändern → Hinweis erscheint → Commit nach Ruhezeit, „Beheben“ sofort, Token entziehen → „Sync fehlgeschlagen“, Dashboard löschen → Datei entfernt
 
 ## Workflow follow-up
 
