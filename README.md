@@ -18,10 +18,13 @@ Die Sicherung läuft nur in eine Richtung (Home Assistant → GitHub). Wiederher
 
 ## Installation
 
-1. HACS öffnen → Menü (⋮) → **Benutzerdefinierte Repositories**.
-2. Die Adresse dieses Repositories eintragen, Typ **Integration**, hinzufügen.
-3. **Dashboard Sync** in HACS suchen und herunterladen.
-4. Home Assistant neu starten.
+[![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=qua1ken&repository=ha-dashboard-sync&category=integration)
+
+1. In Home Assistant **HACS** öffnen, nach **Dashboard Sync** suchen – oder direkt den Button oben verwenden.
+2. **Herunterladen** wählen.
+3. Home Assistant neu starten.
+
+Danach geht es mit dem [Zugriffstoken](#zugriffstoken-anlegen) und der [Einrichtung](#einrichtung) weiter. Updates bietet HACS automatisch an.
 
 ## Zugriffstoken anlegen
 
