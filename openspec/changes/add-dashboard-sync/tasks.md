@@ -20,28 +20,28 @@
 
 - [x] 4.1 Config Flow (Repository, Branch, Token) mit Zugriffsprüfung implementieren; mit Tests für Erfolg, ungültiges Token und fehlendes Repository/Branch verifizieren (Spec: Einrichtung über die Oberfläche)
 - [x] 4.2 Options Flow mit Ausschlussliste (Mehrfachauswahl aller UI-Dashboards) und Ruhezeit (1–1440 Minuten, Standard 5) implementieren; mit Tests verifizieren, dass YAML-Dashboards nicht angeboten werden und Änderungen übernommen werden
-- [ ] 4.3 Reauth-Flow zum Erneuern des Tokens implementieren und per Test verifizieren, dass danach ein Sync wieder möglich ist
+- [x] 4.3 Reauth-Flow zum Erneuern des Tokens implementieren und per Test verifizieren, dass danach ein Sync wieder möglich ist
 - [x] 4.4 Deutsche und englische Texte für alle Flows und Fehler in `strings.json`/`translations/` ergänzen und prüfen, dass `hassfest` bzw. die Übersetzungsprüfung ohne Fehler durchläuft
 
 ## 5. Ausstehend-Zustand und Ruhezeit
 
-- [ ] 5.1 Persistierten Ausstehend-Store (D4) implementieren und per Test verifizieren, dass ausstehende `url_path`s einen Neustart überstehen (Spec: Ausstehende Änderungen überstehen einen Neustart)
-- [ ] 5.2 Listener auf `lovelace_updated` und auf Änderungen von `lovelace_dashboards` registrieren, ausgeschlossene Dashboards ignorieren; per Test verifizieren, dass nur eingeschlossene Dashboards als ausstehend markiert werden (Spec: Ausschlussliste)
-- [ ] 5.3 Debounce mit `async_call_later` implementieren (Neustart bei jeder Änderung, Ruhezeit aus Optionen); mit Zeit-Mocks verifizieren (Spec: Sicherung nach Ruhezeit)
-- [ ] 5.4 Erste Sicherung nach Einrichtung (D6) umsetzen: alle eingeschlossenen Dashboards als ausstehend markieren; per Test verifizieren
+- [x] 5.1 Persistierten Ausstehend-Store (D4) implementieren und per Test verifizieren, dass ausstehende `url_path`s einen Neustart überstehen (Spec: Ausstehende Änderungen überstehen einen Neustart)
+- [x] 5.2 Listener auf `lovelace_updated` und auf Änderungen von `lovelace_dashboards` registrieren, ausgeschlossene Dashboards ignorieren; per Test verifizieren, dass nur eingeschlossene Dashboards als ausstehend markiert werden (Spec: Ausschlussliste)
+- [x] 5.3 Debounce mit `async_call_later` implementieren (Neustart bei jeder Änderung, Ruhezeit aus Optionen); mit Zeit-Mocks verifizieren (Spec: Sicherung nach Ruhezeit)
+- [x] 5.4 Erste Sicherung nach Einrichtung (D6) umsetzen: alle eingeschlossenen Dashboards als ausstehend markieren; per Test verifizieren
 
 ## 6. Sicherung
 
-- [ ] 6.1 Sync-Ablauf implementieren: Lock (D8), Dateien erzeugen, gegen Repository-Tree vergleichen (D5), gelöschte Dashboards entfernen, genau einen Commit mit Dashboard-Namen in der Nachricht und dem HA-Instanznamen als Autor (D10) erzeugen; mit Tests für mehrere Dashboards, Autor mit und ohne gesetzten Instanznamen, keine inhaltliche Änderung und gelöschtes Dashboard verifizieren
-- [ ] 6.2 Verifizieren, dass ein nachträglich ausgeschlossenes Dashboard seine Datei im Repository behält und Änderungen während eines laufenden Syncs nicht verloren gehen (Tests)
-- [ ] 6.3 Dienst `dashboard_sync.sync_now` registrieren (inkl. `services.yaml` und Übersetzungen) und per Test verifizieren, dass er eine Sofort-Sicherung auslöst
+- [x] 6.1 Sync-Ablauf implementieren: Lock (D8), Dateien erzeugen, gegen Repository-Tree vergleichen (D5), gelöschte Dashboards entfernen, genau einen Commit mit Dashboard-Namen in der Nachricht und dem HA-Instanznamen als Autor (D10) erzeugen; mit Tests für mehrere Dashboards, Autor mit und ohne gesetzten Instanznamen, keine inhaltliche Änderung und gelöschtes Dashboard verifizieren
+- [x] 6.2 Verifizieren, dass ein nachträglich ausgeschlossenes Dashboard seine Datei im Repository behält und Änderungen während eines laufenden Syncs nicht verloren gehen (Tests)
+- [x] 6.3 Dienst `dashboard_sync.sync_now` registrieren (inkl. `services.yaml` und Übersetzungen) und per Test verifizieren, dass er eine Sofort-Sicherung auslöst
 
 ## 7. Reparatur-Einträge
 
-- [ ] 7.1 Eintrag `sync_pending` (warning, fixable) mit Dashboard-Namen anlegen, aktualisieren und nach erfolgreichem Sync entfernen; per Test verifizieren (Spec: Hinweis „Sync ausstehend“)
-- [ ] 7.2 Eintrag `sync_failed` (error, fixable) mit Fehlergrund anlegen und nach erfolgreichem Sync entfernen; per Test für „nicht erreichbar“ und „Token abgelehnt“ verifizieren (Spec: Fehlgeschlagene Sicherung)
-- [ ] 7.3 `repairs.py` mit Beheben-Abläufen für beide Einträge implementieren, die die Sofort-Sicherung auslösen und die Ruhezeit verwerfen; per Test verifizieren (Spec: Sofort synchronisieren)
-- [ ] 7.4 Beim Entfernen der Integration Store, Timer und Reparatur-Einträge aufräumen; per Test verifizieren
+- [x] 7.1 Eintrag `sync_pending` (warning, fixable) mit Dashboard-Namen anlegen, aktualisieren und nach erfolgreichem Sync entfernen; per Test verifizieren (Spec: Hinweis „Sync ausstehend“)
+- [x] 7.2 Eintrag `sync_failed` (error, fixable) mit Fehlergrund anlegen und nach erfolgreichem Sync entfernen; per Test für „nicht erreichbar“ und „Token abgelehnt“ verifizieren (Spec: Fehlgeschlagene Sicherung)
+- [x] 7.3 `repairs.py` mit Beheben-Abläufen für beide Einträge implementieren, die die Sofort-Sicherung auslösen und die Ruhezeit verwerfen; per Test verifizieren (Spec: Sofort synchronisieren)
+- [x] 7.4 Beim Entfernen der Integration Store, Timer und Reparatur-Einträge aufräumen; per Test verifizieren
 
 ## 8. Dokumentation und Gesamtprüfung
 

@@ -56,5 +56,66 @@
         }
       }
     }
+  },
+  "issues": {
+    "sync_pending": {
+      "title": "Dashboard-Sicherung ausstehend",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Dashboards jetzt sichern",
+            "description": "Geänderte Dashboards: {dashboards}.\n\nSie werden nach der Ruhezeit automatisch in {repository} gesichert. Mit Absenden sicherst du sie sofort."
+          }
+        },
+        "abort": {
+          "sync_failed": "Sicherung fehlgeschlagen: {error}",
+          "not_loaded": "Dashboard Sync ist nicht geladen."
+        }
+      }
+    },
+    "sync_failed": {
+      "title": "Dashboard-Sicherung fehlgeschlagen",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Sicherung erneut versuchen",
+            "description": "Die Sicherung in {repository} ist fehlgeschlagen: {error}\n\nDie Änderungen bleiben vorgemerkt. Mit Absenden versuchst du es erneut."
+          }
+        },
+        "abort": {
+          "sync_failed": "Sicherung erneut fehlgeschlagen: {error}",
+          "not_loaded": "Dashboard Sync ist nicht geladen."
+        }
+      }
+    },
+    "sync_failed_auth": {
+      "title": "Dashboard-Sicherung fehlgeschlagen: Zugriffstoken abgelehnt",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Sicherung erneut versuchen",
+            "description": "GitHub hat das Zugriffstoken für {repository} abgelehnt ({error}). Erneuere das Token: Einstellungen > Geräte & Dienste > Dashboard Sync > Neu konfigurieren. Danach mit Absenden erneut versuchen."
+          }
+        },
+        "abort": {
+          "sync_failed": "Sicherung erneut fehlgeschlagen: {error}",
+          "not_loaded": "Dashboard Sync ist nicht geladen."
+        }
+      }
+    }
+  },
+  "services": {
+    "sync_now": {
+      "name": "Jetzt sichern",
+      "description": "Gleicht alle eingeschlossenen Dashboards mit dem Repository ab und committet Unterschiede sofort."
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Dashboard Sync ist nicht eingerichtet."
+    },
+    "sync_failed": {
+      "message": "Dashboard-Sicherung fehlgeschlagen: {error}"
+    }
   }
 }

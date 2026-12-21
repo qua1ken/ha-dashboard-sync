@@ -41,7 +41,8 @@ Die Zuordnung `url_path` → Storage-Key (`id`) kommt aus `lovelace_dashboards`.
 ### D4: Ausstehender Zustand als persistierte Menge
 Die Integration hält eine Menge ausstehender `url_path`s und den Zeitpunkt der letzten Änderung in einem eigenen `Store` (`<domain>.pending`). Beim Start werden ausstehende Einträge wiederhergestellt, der Hinweis neu angelegt und die Ruhezeit neu gestartet (erfüllt die Neustart-Anforderung).
 Die Ruhezeit ist ein Debounce mit `async_call_later`; jede neue Änderung bricht den alten Timer ab und startet einen neuen.
-Zusätzlich wird bei jeder Sicherung gegen `lovelace_dashboards` abgeglichen, um gelöschte Dashboards zu erkennen.
+Gelöschte Dashboards melden sich ebenfalls über `lovelace_updated`. Titel, Icon und neu angelegte Dashboards lösen dagegen nur `panels_updated` aus; darauf wird die Dashboard-Liste neu gelesen und mit dem zuletzt bekannten Stand verglichen, geänderte Dashboards werden als ausstehend markiert.
+Der Zustand wird verzögert gespeichert und beim Entladen (Neustart, Neuladen nach Optionsänderung) sofort geschrieben, damit nichts verloren geht.
 
 ### D5: Änderungserkennung über Inhalt
 Vor dem Commit wird der erzeugte YAML-Inhalt jeder Datei mit dem Blob im aktuellen Repository-Tree verglichen (Git-Blob-SHA lokal berechnen). Unveränderte Dateien werden ausgelassen; ist nichts übrig, entsteht kein Commit. Das deckt „gespeichert ohne inhaltliche Änderung“ ab und macht die erste Sicherung nach der Einrichtung zu einem vollständigen Abgleich.
@@ -72,6 +73,7 @@ Config Flow: Repository, Branch, Token; Prüfung über `GET /repos/{owner}/{repo
 - [Ref-Update scheitert, weil jemand parallel in den Branch pusht (non-fast-forward)] → Sicherung einmal mit frischem Basis-Commit wiederholen; scheitert sie erneut, „Sync fehlgeschlagen“ anzeigen.
 - [Token liegt im Config Entry von HA im Klartext in `.storage`] → Fine-grained Token mit Zugriff nur auf das Ziel-Repository empfehlen; in der Doku darauf hinweisen. HA-Backups enthalten das Token.
 - [Dashboards enthalten interne URLs, Namen oder Kamera-Links] → Privates Repository empfehlen; Hinweis in der Einrichtung.
+- [HA schreibt `lovelace_dashboards` erst 10 s nach einer Änderung auf die Platte (verzögertes Speichern der Collection); ein sofortiger Sync oder Listen-Abgleich läse einen veralteten Stand] → Jeder Sync und jeder Listen-Abgleich wartet mindestens 15 s nach der letzten Änderung, auch bei „Beheben“ und `sync_now`.
 - [GitHub-Rate-Limits] → Durch Ruhezeit und einen Commit pro Sicherung unkritisch (ca. 5–6 API-Aufrufe pro Sicherung).
 - [Sehr viele Änderungen während HA ausgeschaltet ist, z. B. Storage per Hand ersetzt] → Werden nicht erkannt, weil kein Event kommt; der vollständige Abgleich bei der nächsten Sicherung (D5) fängt sie spätestens dann auf. Optional später: Abgleich beim Start.
 

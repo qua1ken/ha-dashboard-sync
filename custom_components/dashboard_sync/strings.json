@@ -56,5 +56,66 @@
         }
       }
     }
+  },
+  "issues": {
+    "sync_pending": {
+      "title": "Dashboard backup pending",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Back up dashboards now",
+            "description": "Changed dashboards: {dashboards}.\n\nThey are backed up to {repository} automatically after the quiet period. Submit to back them up now."
+          }
+        },
+        "abort": {
+          "sync_failed": "Backup failed: {error}",
+          "not_loaded": "Dashboard Sync is not loaded."
+        }
+      }
+    },
+    "sync_failed": {
+      "title": "Dashboard backup failed",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Retry dashboard backup",
+            "description": "The backup to {repository} failed: {error}\n\nThe changes are kept. Submit to try again."
+          }
+        },
+        "abort": {
+          "sync_failed": "Backup failed again: {error}",
+          "not_loaded": "Dashboard Sync is not loaded."
+        }
+      }
+    },
+    "sync_failed_auth": {
+      "title": "Dashboard backup failed: access token rejected",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Retry dashboard backup",
+            "description": "GitHub rejected the access token for {repository} ({error}). Renew the token: Settings > Devices & services > Dashboard Sync > Reconfigure. Then submit to try again."
+          }
+        },
+        "abort": {
+          "sync_failed": "Backup failed again: {error}",
+          "not_loaded": "Dashboard Sync is not loaded."
+        }
+      }
+    }
+  },
+  "services": {
+    "sync_now": {
+      "name": "Back up now",
+      "description": "Compares all included dashboards with the repository and commits any differences immediately."
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Dashboard Sync is not set up."
+    },
+    "sync_failed": {
+      "message": "Dashboard backup failed: {error}"
+    }
   }
 }
