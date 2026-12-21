@@ -12,19 +12,22 @@ Die Sicherung läuft nur in eine Richtung (Home Assistant → GitHub). Wiederher
 
 ## Voraussetzungen
 
-- Home Assistant 2026.10 oder neuer
-- [HACS](https://hacs.xyz)
+- Home Assistant 2026.11 oder neuer (mit dem eingebauten Marketplace)
 - Ein GitHub-Repository für die Sicherung, **möglichst privat**. Es muss mindestens einen Commit haben – lege es beim Erstellen mit einer README an.
 
 ## Installation
 
-[![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=qua1ken&repository=ha-dashboard-sync&category=integration)
+Die Installation erfolgt über den **Marketplace** von Home Assistant (**Einstellungen → Marketplace**, nur für Administratoren).
 
-1. In Home Assistant **HACS** öffnen, nach **Dashboard Sync** suchen – oder direkt den Button oben verwenden.
-2. **Herunterladen** wählen.
-3. Home Assistant neu starten.
+[![Im Marketplace öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=qua1ken&repository=ha-dashboard-sync&category=integration)
 
-Danach geht es mit dem [Zugriffstoken](#zugriffstoken-anlegen) und der [Einrichtung](#einrichtung) weiter. Updates bietet HACS automatisch an.
+Ohne Button:
+
+1. **Einstellungen → Marketplace** öffnen und oben rechts **Add from link** wählen.
+2. Unter **GitHub link** `qua1ken/ha-dashboard-sync` eintragen und **Add** wählen. Falls der Marketplace nach einer GitHub-Verbindung fragt, diese bestätigen.
+3. In **Dashboard Sync** auf **Install** klicken, die Version prüfen und erneut **Install** wählen.
+
+Anschließend öffnet sich die [Einrichtung](#einrichtung). Verlangt der Marketplace einen Neustart, meldet er das unter **Einstellungen → System → Reparaturen**. Updates erscheinen unter **Einstellungen → Updates**.
 
 ## Zugriffstoken anlegen
 
