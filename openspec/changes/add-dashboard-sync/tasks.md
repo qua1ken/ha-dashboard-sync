@@ -13,8 +13,8 @@
 
 ## 3. Dashboard-Daten lesen und exportieren
 
-- [ ] 3.1 Lese-Modul für `lovelace_dashboards`, `lovelace` und `lovelace.<id>` über `Store` implementieren (Zuordnung `url_path` → Storage-Key, YAML-Modus-Dashboards ausfiltern); mit Tests gegen Beispiel-Storage-Dateien verifizieren
-- [ ] 3.2 YAML-Export nach D9 implementieren (`dashboards/<url_path>.yaml`, `dashboards/lovelace.yaml`, `dashboards.yaml` mit Metadaten nur für eingeschlossene Dashboards); mit Snapshot-Tests für Umlaute, Reihenfolge und Blockstil verifizieren
+- [x] 3.1 Lese-Modul für `lovelace_dashboards`, `lovelace` und `lovelace.<id>` über `Store` implementieren (Zuordnung `url_path` → Storage-Key, YAML-Modus-Dashboards ausfiltern); mit Tests gegen Beispiel-Storage-Dateien verifizieren
+- [x] 3.2 YAML-Export nach D9 implementieren (`dashboards/<url_path>.yaml`, `dashboards/lovelace.yaml`, `dashboards.yaml` mit Metadaten nur für eingeschlossene Dashboards); mit Snapshot-Tests für Umlaute, Reihenfolge und Blockstil verifizieren
 
 ## 4. Einrichtung und Optionen
 
