@@ -94,7 +94,7 @@
         "step": {
           "confirm": {
             "title": "Sicherung erneut versuchen",
-            "description": "GitHub hat das Zugriffstoken für {repository} abgelehnt ({error}). Erneuere das Token: Einstellungen > Geräte & Dienste > Dashboard Sync > Neu konfigurieren. Danach mit Absenden erneut versuchen."
+            "description": "GitHub hat das Zugriffstoken für {repository} abgelehnt ({error}). Home Assistant fordert dich unter Einstellungen > Geräte & Dienste auf, ein neues Token einzugeben. Danach mit Absenden erneut versuchen."
           }
         },
         "abort": {

@@ -94,7 +94,7 @@
         "step": {
           "confirm": {
             "title": "Retry dashboard backup",
-            "description": "GitHub rejected the access token for {repository} ({error}). Renew the token: Settings > Devices & services > Dashboard Sync > Reconfigure. Then submit to try again."
+            "description": "GitHub rejected the access token for {repository} ({error}). Home Assistant asks you to enter a new token under Settings > Devices & services. Once it is renewed, submit to try again."
           }
         },
         "abort": {

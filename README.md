@@ -1,5 +1,89 @@
 # Dashboard Sync
 
-Home-Assistant-Integration, die UI-verwaltete Dashboards automatisch in ein GitHub-Repository sichert.
+Home-Assistant-Integration, die deine im UI bearbeiteten Dashboards automatisch in ein GitHub-Repository sichert – mit Versionsgeschichte und lesbaren Diffs.
 
-> In Entwicklung. Installation und Einrichtung werden hier beschrieben, sobald die Integration nutzbar ist.
+- Jede gespeicherte Dashboard-Änderung erscheint unter **Einstellungen → System → Reparaturen** als „Dashboard-Sicherung ausstehend“.
+- Nach einer Ruhezeit (Standard: 5 Minuten ohne weitere Änderung) werden alle ausstehenden Änderungen in **einem** Commit gesichert. Mit **Beheben** sicherst du sofort.
+- Schlägt eine Sicherung fehl (z. B. GitHub nicht erreichbar, Token abgelaufen), erscheint „Dashboard-Sicherung fehlgeschlagen“; die Änderungen bleiben vorgemerkt.
+- Neue Dashboards werden automatisch mitgesichert. Einzelne Dashboards kannst du ausschließen.
+- Als Commit-Autor steht der Name deiner Home-Assistant-Instanz (Einstellungen → System → Allgemein → Name).
+
+Die Sicherung läuft nur in eine Richtung (Home Assistant → GitHub). Wiederherstellen aus GitHub ist noch nicht enthalten; im Notfall kopierst du den Inhalt einer Datei in den Raw-Konfigurationseditor des Dashboards.
+
+## Voraussetzungen
+
+- Home Assistant 2026.10 oder neuer
+- [HACS](https://hacs.xyz)
+- Ein GitHub-Repository für die Sicherung, **möglichst privat**. Es muss mindestens einen Commit haben – lege es beim Erstellen mit einer README an.
+
+## Installation
+
+1. HACS öffnen → Menü (⋮) → **Benutzerdefinierte Repositories**.
+2. Die Adresse dieses Repositories eintragen, Typ **Integration**, hinzufügen.
+3. **Dashboard Sync** in HACS suchen und herunterladen.
+4. Home Assistant neu starten.
+
+## Zugriffstoken anlegen
+
+Verwende ein *Fine-grained Personal Access Token*, das nur auf das Sicherungs-Repository zugreifen darf:
+
+1. GitHub → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+2. **Repository access:** *Only select repositories* → dein Sicherungs-Repository.
+3. **Repository permissions:** **Contents** auf *Read and write* setzen. Weitere Rechte sind nicht nötig.
+4. Ablaufdatum wählen, Token erzeugen und kopieren.
+
+Läuft das Token ab, meldet Home Assistant das unter Reparaturen und bietet an, ein neues Token einzugeben, ohne die Integration neu einzurichten.
+
+## Einrichtung
+
+**Einstellungen → Geräte & Dienste → Integration hinzufügen → Dashboard Sync**
+
+| Feld | Inhalt |
+| --- | --- |
+| **Repository** | `besitzer/name`, z. B. `anna/ha-dashboards` |
+| **Branch** | Ziel-Branch, Standard `main`; muss existieren |
+| **Zugriffstoken** | das Token aus dem vorigen Abschnitt |
+
+Die Integration prüft Zugriff und Schreibrecht sofort. Direkt nach der Einrichtung werden alle Dashboards einmal vollständig gesichert.
+
+## Optionen
+
+**Einstellungen → Geräte & Dienste → Dashboard Sync → Konfigurieren**
+
+- **Diese Dashboards nicht sichern:** Alle anderen werden gesichert, auch später angelegte. Die Datei eines ausgeschlossenen Dashboards bleibt unverändert im Repository.
+- **Ruhezeit:** Minuten ohne weitere Änderung bis zur Sicherung (1–1440).
+
+## Dienst
+
+`dashboard_sync.sync_now` gleicht alle eingeschlossenen Dashboards sofort mit dem Repository ab und committet Unterschiede – z. B. für eine nächtliche Automation:
+
+```yaml
+action: dashboard_sync.sync_now
+```
+
+## Aufbau des Repositorys
+
+```
+dashboards.yaml              Liste: url_path, Titel, Icon, Sidebar, Admin-only
+dashboards/
+  lovelace.yaml              Standard-Dashboard
+  dashboard-energie.yaml     ein YAML pro Dashboard, benannt nach dem url_path
+```
+
+Wird ein Dashboard in Home Assistant gelöscht, entfernt die nächste Sicherung seine Datei.
+
+## Hinweise
+
+- **Datenschutz:** Dashboards können interne Adressen, Namen oder Kamera-Links enthalten. Nutze ein privates Repository.
+- **Token:** Home Assistant speichert das Token in seiner Konfiguration (`.storage`); es ist damit auch in HA-Backups enthalten. Gib ihm daher nur die oben genannten Rechte.
+- **YAML-Dashboards** (in `configuration.yaml` definiert) werden nicht gesichert – sie sind bereits Dateien.
+- Änderungen direkt im Repository werden bei der nächsten Sicherung des jeweiligen Dashboards überschrieben; Home Assistant ist maßgeblich.
+
+## Entwicklung
+
+```bash
+uv venv --python 3.14 .venv
+uv pip install --python .venv -r requirements_test.txt
+.venv/bin/pytest
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
+```
