@@ -8,14 +8,16 @@ from homeassistant.core import HomeAssistant
 
 from custom_components.dashboard_sync.dashboards import (
     DashboardInfo,
+    Metadata,
     async_list_dashboards,
     async_load_dashboard_config,
     normalize_url_path,
 )
 from custom_components.dashboard_sync.export import (
     dashboard_path,
+    parse_index,
     render_dashboard,
-    render_index,
+    update_index,
 )
 
 
@@ -170,19 +172,14 @@ def test_render_keeps_key_order() -> None:
     assert render_dashboard({"z": 1, "a": 2}) == "z: 1\na: 2\n"
 
 
-def test_render_index_snapshot() -> None:
-    infos = [
-        DashboardInfo("lovelace", "lovelace.lovelace", "Übersicht", "mdi:home"),
-        DashboardInfo(
-            "dashboard-admin",
-            "lovelace.admin",
-            "Admin",
-            None,
-            show_in_sidebar=False,
-            require_admin=True,
-        ),
-    ]
-    assert render_index(infos) == (
+def test_update_index_snapshot() -> None:
+    changed = {
+        "lovelace": Metadata("Übersicht", "mdi:home"),
+        "dashboard-admin": Metadata("Admin", None, False, True),
+        "ohne-datei": Metadata("Leer"),
+    }
+    paths = {"dashboards/lovelace.yaml", "dashboards/dashboard-admin.yaml"}
+    assert update_index({}, changed, paths) == (
         "dashboards:\n"
         "  - url_path: dashboard-admin\n"
         "    title: Admin\n"
@@ -195,3 +192,17 @@ def test_render_index_snapshot() -> None:
         "    show_in_sidebar: true\n"
         "    require_admin: false\n"
     )
+
+
+def test_update_index_keeps_foreign_entries() -> None:
+    index = {
+        "a": {"url_path": "a", "title": "Fremd", "notiz": "bleibt"},
+        "b": {"url_path": "b", "title": "Alt", "notiz": "bleibt"},
+        "weg": {"url_path": "weg", "title": "Ohne Datei"},
+    }
+    paths = {"dashboards/a.yaml", "dashboards/b.yaml"}
+    result = parse_index(update_index(index, {"b": Metadata("Neu")}, paths).encode())
+    assert result["a"] == index["a"]
+    assert (result["b"]["title"], result["b"]["notiz"]) == ("Neu", "bleibt")
+    assert set(result) == {"a", "b"}
+    assert update_index(result, {"b": Metadata("Neu")}, paths) is None

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Mapping
+from dataclasses import asdict
 import logging
 from typing import Any
 
 import yaml
 
-from .dashboards import DashboardInfo
+from .dashboards import Metadata
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -77,37 +78,29 @@ def parse_index(content: bytes | None) -> dict[str, dict[str, Any]]:
     }
 
 
-def merge_index(
-    dashboards: Iterable[DashboardInfo], current: bytes | None, paths: set[str]
-) -> str:
-    """Neuer Index, der Einträge nicht gesicherter Dashboards behält.
+def update_index(
+    index: dict[str, dict[str, Any]],
+    changed: Mapping[str, Metadata],
+    paths: Collection[str],
+) -> str | None:
+    """Neuer Index mit den eigenen Änderungen, `None` ohne Unterschied.
 
-    Behalten werden Einträge, deren Datei in `paths` liegt: So bleiben Titel und
-    Icon von Dashboards erhalten, die nur noch im Repository existieren.
+    Alle anderen Einträge bleiben, wie sie sind, solange ihre Datei in `paths`
+    liegt: Sie gehören anderen Instanzen oder nur im Repository vorhandenen
+    Dashboards.
     """
-    dashboards = list(dashboards)
-    included = {info.url_path for info in dashboards}
-    keep = [
-        entry
-        for url_path, entry in parse_index(current).items()
-        if url_path not in included and dashboard_path(url_path) in paths
-    ]
-    return render_index(dashboards, keep)
-
-
-def render_index(
-    dashboards: Iterable[DashboardInfo], keep: Iterable[dict[str, Any]] = ()
-) -> str:
-    """Inhalt von `dashboards.yaml`: Metadaten der Dashboards im Repository."""
-    entries = [
-        {
-            "url_path": info.url_path,
-            "title": info.title,
-            "icon": info.icon,
-            "show_in_sidebar": info.show_in_sidebar,
-            "require_admin": info.require_admin,
-        }
-        for info in dashboards
-    ]
-    entries = sorted([*entries, *keep], key=lambda entry: entry["url_path"])
-    return dump_yaml({"dashboards": entries})
+    entries = {
+        url_path: entry
+        for url_path, entry in index.items()
+        if dashboard_path(url_path) in paths
+    }
+    for url_path, meta in changed.items():
+        if dashboard_path(url_path) in paths:
+            entries[url_path] = {
+                **entries.get(url_path, {}),
+                "url_path": url_path,
+                **asdict(meta),
+            }
+    if entries == index:
+        return None
+    return dump_yaml({"dashboards": [entries[key] for key in sorted(entries)]})

@@ -34,8 +34,8 @@ from custom_components.dashboard_sync.const import (
     CONF_QUIET_PERIOD,
     CONF_SERVER,
     DOMAIN,
+    ISSUE_DASHBOARD_INVALID,
     ISSUE_RESERVED_SUFFIX,
-    ISSUE_SERVER_INVALID,
     SERVICE_SYNC_NOW,
 )
 from custom_components.dashboard_sync.dashboards import is_server_dashboard
@@ -160,7 +160,7 @@ def shown(hass: HomeAssistant, url_path: str = PATH) -> bool:
 
 
 def problems(hass: HomeAssistant) -> str | None:
-    issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_SERVER_INVALID)
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_DASHBOARD_INVALID)
     return issue.translation_placeholders["problems"] if issue else None
 
 
@@ -204,7 +204,7 @@ async def test_ui_dashboard_with_suffix_never_touches_file(
     assert reserved(hass) == f"Aus der UI ({PATH})"
     await edit(hass, PATH, {"views": []})
     assert manager.pending == set()
-    assert await manager.async_sync(full=True)
+    assert await manager.async_sync()
     assert PATH not in labels(await open_options(hass, inactive), CONF_INCLUDED)
 
     with patch.object(sync_module, "SETTLE_SECONDS", 15):
@@ -213,7 +213,7 @@ async def test_ui_dashboard_with_suffix_never_touches_file(
     await advance(hass, freezer, seconds=5)
     await settle(hass)
     assert reserved(hass) is None
-    assert await manager.async_sync(full=True)
+    assert await manager.async_sync()
     assert github.commit_count == commits
     assert github.files[FILE] == CONTENT
     assert index(github)[PATH] == ENTRY
@@ -373,7 +373,7 @@ async def test_content_update(
     assert [e.data["url_path"] for e in events] == [PATH]
     # Das Ereignis darf keine Sicherung auslösen
     assert active.runtime_data.pending == set()
-    assert await active.runtime_data.async_sync(full=True)
+    assert await active.runtime_data.async_sync()
     assert github.files[FILE] == NEW_CONTENT
 
 
@@ -411,17 +411,6 @@ async def test_only_changes_are_requested(
     await poll(hass, freezer)
     blobs = [c for c in aioclient_mock.mock_calls if "/git/blobs/" in str(c[1])]
     assert len(blobs) == 2  # dashboards.yaml und die geänderte Datei
-
-
-async def test_no_polling_without_active_dashboards(
-    hass: HomeAssistant,
-    inactive: MockConfigEntry,
-    freezer: FrozenDateTimeFactory,
-    aioclient_mock: AiohttpClientMocker,
-) -> None:
-    aioclient_mock.mock_calls.clear()
-    await poll(hass, freezer)
-    assert aioclient_mock.mock_calls == []
 
 
 async def test_file_deleted_and_returned(
@@ -511,7 +500,7 @@ async def test_unreachable_is_logged_once(
     freezer: FrozenDateTimeFactory,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    message = "Could not refresh server dashboards"
+    message = "Could not check the repository"
     github.reachable = False
     await poll(hass, freezer)
     await poll(hass, freezer)

@@ -22,6 +22,16 @@ MODE_STORAGE = "storage"
 
 
 @dataclass(frozen=True, slots=True)
+class Metadata:
+    """Was `dashboards.yaml` über ein Dashboard festhält."""
+
+    title: str
+    icon: str | None = None
+    show_in_sidebar: bool = True
+    require_admin: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class DashboardInfo:
     """Metadaten eines UI-verwalteten Dashboards."""
 
@@ -31,6 +41,21 @@ class DashboardInfo:
     icon: str | None = None
     show_in_sidebar: bool = True
     require_admin: bool = False
+
+    @property
+    def meta(self) -> Metadata:
+        """Metadaten, wie sie in `dashboards.yaml` stehen."""
+        return Metadata(self.title, self.icon, self.show_in_sidebar, self.require_admin)
+
+    @property
+    def item_id(self) -> str:
+        """Kennung in der Dashboard-Liste von HA."""
+        return self.storage_key.removeprefix(DASHBOARD_KEY.format(""))
+
+    @property
+    def is_legacy(self) -> bool:
+        """Altes Standard-Dashboard ohne Listeneintrag; HA vergibt die Metadaten."""
+        return self.storage_key == LEGACY_DEFAULT_KEY
 
 
 def normalize_url_path(url_path: str | None) -> str:

@@ -7,10 +7,8 @@ genutzten Interna von Lovelace sind hier gekapselt.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta
 import logging
 from typing import Any, override
 
@@ -23,24 +21,22 @@ from homeassistant.components.lovelace.const import (
 from homeassistant.components.lovelace.dashboard import LovelaceConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.json import cached_json_fragment, json_fragment
 from homeassistant.helpers.storage import Store
 
-from .const import CONF_SERVER, DOMAIN, ISSUE_SERVER_INVALID
-from .export import INDEX_PATH, dashboard_path, parse_index
-from .github import GitHubAuthError, GitHubClient, GitHubError
+from .const import CONF_SERVER, DOMAIN
+from .export import dashboard_path
+from .github import GitHubClient
 from .importer import (
     DashboardImportError,
     RepositoryDashboard,
     async_load_repository_config,
     dashboard_from_index,
 )
+from .repository import RepositoryState
 
 _LOGGER = logging.getLogger(__name__)
 
-REFRESH_INTERVAL = timedelta(minutes=5)
 STORE_VERSION = 1
 STORE_KEY = f"{DOMAIN}.server"
 
@@ -103,7 +99,7 @@ class ReadOnlyDashboard(LovelaceConfig):
 
 
 class ServerDashboards:
-    """Stellt aktive Server-Dashboards bereit und hält sie aktuell."""
+    """Stellt aktive Server-Dashboards bereit; den Abruf steuert sync.py."""
 
     def __init__(
         self, hass: HomeAssistant, entry: ConfigEntry, client: GitHubClient
@@ -114,11 +110,10 @@ class ServerDashboards:
         self._store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
         self._states: dict[str, ServerDashboard] = {}
         self._shown: dict[str, ReadOnlyDashboard] = {}
-        self._problems: dict[str, str] = {}
+        # Nicht aktualisierbare Dashboards (url_path -> Grund)
+        self.problems: dict[str, str] = {}
         self._commit: str | None = None
-        self._lock = asyncio.Lock()
         self._unloaded = False
-        self._failure_logged = False
 
     @property
     def active(self) -> list[str]:
@@ -133,7 +128,7 @@ class ServerDashboards:
     # --- Lebenszyklus ------------------------------------------------------
 
     async def async_setup(self) -> None:
-        """Gespeicherten Stand sofort bereitstellen, dann regelmäßig abrufen."""
+        """Gespeicherten Stand sofort bereitstellen."""
         stored = (await self._store.async_load() or {}).get("dashboards", {})
         self._states = {
             url_path: ServerDashboard(
@@ -146,15 +141,6 @@ class ServerDashboards:
             await self._async_save()  # Abgewählte vergessen
         for url_path in self._states:
             self._async_show(url_path)
-        self._async_update_issue()
-
-        if self.active:
-            self.entry.async_on_unload(
-                async_track_time_interval(
-                    self.hass, self._async_refresh_due, REFRESH_INTERVAL
-                )
-            )
-            self._async_refresh_due()
 
     @callback
     def async_unload(self) -> None:
@@ -165,7 +151,6 @@ class ServerDashboards:
 
     async def async_remove(self) -> None:
         """Aufräumen, wenn die Integration entfernt wird."""
-        ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SERVER_INVALID)
         await self._store.async_remove()
 
     async def async_store(self, dashboards: Mapping[str, ServerDashboard]) -> None:
@@ -199,11 +184,11 @@ class ServerDashboards:
         try:
             self._async_show_or_raise(self._states[url_path])
         except DashboardImportError as err:
-            self._problems[url_path] = str(err)
+            self.problems[url_path] = str(err)
         except Exception as err:
             # Interna von Lovelace: Die Sicherung soll trotzdem weiterlaufen
             _LOGGER.exception("Could not show dashboard %s", url_path)
-            self._problems[url_path] = str(err) or type(err).__name__
+            self.problems[url_path] = str(err) or type(err).__name__
 
     @callback
     def _async_show_or_raise(self, state: ServerDashboard) -> None:
@@ -248,51 +233,25 @@ class ServerDashboards:
         frontend.async_remove_panel(self.hass, url_path)
         self.hass.data[LOVELACE_DATA].dashboards.pop(url_path, None)
 
-    # --- Abrufen -----------------------------------------------------------
+    # --- Aktualisieren ------------------------------------------------------
 
-    @callback
-    def _async_refresh_due(self, _now: datetime | None = None) -> None:
-        self.entry.async_create_background_task(
-            self.hass, self._async_poll(), "dashboard_sync_server_refresh"
-        )
-
-    async def _async_poll(self) -> None:
-        """Abruf im Hintergrund; Fehler lassen den letzten Stand bestehen."""
-        try:
-            await self.async_refresh()
-        except GitHubError as err:
-            if not self._failure_logged:
-                self._failure_logged = True
-                _LOGGER.warning("Could not refresh server dashboards: %s", err)
-            if isinstance(err, GitHubAuthError):
-                self.entry.async_start_reauth(self.hass)
-
-    async def async_refresh(self) -> None:
-        """Aktive Dashboards mit dem Repository abgleichen. Wirft GitHubError."""
-        if not self.active:
+    async def async_apply(self, repository: RepositoryState) -> None:
+        """Aktive Dashboards auf den Stand bringen. Wirft GitHubError."""
+        commit = repository.tree.commit
+        if not self.active or self._commit == commit:
             return
-        async with self._lock:
-            if self._commit != await self.client.async_get_head_commit():
-                try:
-                    await self._async_apply_repository()
-                finally:
-                    await self._async_save()
-                    if not self._unloaded:
-                        self._async_update_issue()
-            self._failure_logged = False
+        try:
+            await self._async_apply(repository)
+        finally:
+            await self._async_save()
 
-    async def _async_apply_repository(self) -> None:
-        commit, _, files = await self.client.async_get_files(require_complete=True)
-        index = (
-            parse_index(await self.client.async_read_blob(files[INDEX_PATH]))
-            if INDEX_PATH in files
-            else {}
-        )
+    async def _async_apply(self, repository: RepositoryState) -> None:
+        files, index = repository.files, repository.index
         retry = False
         for url_path in self.active:
             sha = files.get(dashboard_path(url_path))
             if sha is None:
-                self._problems.pop(url_path, None)
+                self.problems.pop(url_path, None)
                 self._states.pop(url_path, None)
                 self._async_hide(url_path)
                 continue
@@ -307,33 +266,11 @@ class ServerDashboards:
                         self.hass, self.client, info
                     )
                 except DashboardImportError as err:
-                    self._problems[url_path] = str(err)
+                    self.problems[url_path] = str(err)
                     continue
-            self._problems.pop(url_path, None)
+            self.problems.pop(url_path, None)
             self._states[url_path] = ServerDashboard(info, config)
             self._async_show(url_path)
             # Ein belegter Pfad kann ohne neuen Commit wieder frei werden
-            retry |= url_path in self._problems
-        self._commit = None if retry else commit
-
-    @callback
-    def _async_update_issue(self) -> None:
-        if not self._problems:
-            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SERVER_INVALID)
-            return
-        ir.async_create_issue(
-            self.hass,
-            DOMAIN,
-            ISSUE_SERVER_INVALID,
-            is_fixable=False,
-            is_persistent=False,
-            severity=ir.IssueSeverity.ERROR,
-            translation_key=ISSUE_SERVER_INVALID,
-            translation_placeholders={
-                "repository": self.client.repository,
-                "problems": "\n".join(
-                    f"- {dashboard_path(url_path)}: {' '.join(reason.split())}"
-                    for url_path, reason in sorted(self._problems.items())
-                ),
-            },
-        )
+            retry |= url_path in self.problems
+        self._commit = None if retry else repository.tree.commit

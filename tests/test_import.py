@@ -176,9 +176,13 @@ async def submit(
     return result
 
 
-async def add_garten(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+async def add_garten(
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Hinzufügen und warten, bis HA die Liste gespeichert hat."""
     result = await submit(hass, await open_options(hass, entry), ["dashboard-garten"])
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    await advance(hass, freezer, seconds=11)
 
 
 async def async_find_repository_dashboards(
@@ -220,7 +224,7 @@ async def test_index_keeps_repository_only_entry(
     assert github.files[GARTEN_FILE] == to_yaml(GARTEN)
 
     commits = github.commit_count
-    assert await entry.runtime_data.async_sync(full=True)
+    assert await entry.runtime_data.async_sync()
     assert github.commit_count == commits  # kein leerer Commit
 
 
@@ -256,7 +260,7 @@ async def test_unreadable_index_is_rewritten(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     github.push_commit({**github.files, "dashboards.yaml": content}, "kaputt")
-    assert await entry.runtime_data.async_sync(full=True)
+    assert await entry.runtime_data.async_sync()
     assert set(index(github)) == {"dashboard-energie", "lovelace"}
     assert "Ignoring" in caplog.text
     # Ohne Metadaten wird das Dashboard trotzdem noch angeboten
@@ -362,7 +366,7 @@ async def test_unchecked_dashboard_is_not_added(
 async def test_added_dashboard_is_listed_and_marked(
     hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:
-    await add_garten(hass, entry)
+    await add_garten(hass, entry, freezer)
     # sofort (HA hat die Liste noch nicht geschrieben) und danach
     for seconds in (0, 15):
         await advance(hass, freezer, seconds=seconds)
@@ -599,9 +603,9 @@ async def test_old_state_without_import_lists(
 
 
 async def test_notice_survives_restart_until_confirmed(
-    hass: HomeAssistant, entry: MockConfigEntry
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:
-    await add_garten(hass, entry)
+    await add_garten(hass, entry, freezer)
     assert notice(hass) == "Mein Garten"
 
     async def restart() -> None:
@@ -625,9 +629,12 @@ async def test_notice_survives_restart_until_confirmed(
 
 
 async def test_notice_collects_dashboards(
-    hass: HomeAssistant, entry: MockConfigEntry, github: FakeGitHub
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    github: FakeGitHub,
+    freezer: FrozenDateTimeFactory,
 ) -> None:
-    await add_garten(hass, entry)
+    await add_garten(hass, entry, freezer)
     github.push_commit(
         {**github.files, "dashboards/dashboard-auto.yaml": "views: []"}, "mehr"
     )
@@ -642,7 +649,7 @@ async def test_change_is_backed_up_without_confirmation(
     freezer: FrozenDateTimeFactory,
 ) -> None:
     """Gesamtablauf (4.1): hinzufügen, ändern, Ruhezeit, Commit."""
-    await add_garten(hass, entry)
+    await add_garten(hass, entry, freezer)
     await advance(hass, freezer, minutes=6)
     commits = github.commit_count
 
@@ -669,7 +676,7 @@ async def test_deleting_forgets_origin(
     freezer: FrozenDateTimeFactory,
     excluded: bool,
 ) -> None:
-    await add_garten(hass, entry)
+    await add_garten(hass, entry, freezer)
     await advance(hass, freezer, minutes=6)
     if excluded:
         await submit(
@@ -695,9 +702,9 @@ async def test_deleting_forgets_origin(
 
 
 async def test_remove_entry_deletes_notice(
-    hass: HomeAssistant, entry: MockConfigEntry
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:
-    await add_garten(hass, entry)
+    await add_garten(hass, entry, freezer)
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
     assert notice(hass) is None

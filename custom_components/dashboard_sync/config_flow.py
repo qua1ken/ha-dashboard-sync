@@ -358,14 +358,14 @@ class DashboardSyncOptionsFlow(OptionsFlowWithReload):
             except (DashboardImportError, GitHubError) as err:
                 raise _AddDashboardError.wrap(dashboard, err) from err
 
-        created: dict[str, str] = {}
+        created: list[tuple[RepositoryDashboard, dict[str, Any]]] = []
         try:
             for dashboard, config in zip(dashboards, configs, strict=True):
                 try:
                     await async_create_dashboard(self.hass, dashboard, config)
                 except DashboardImportError as err:
                     raise _AddDashboardError.wrap(dashboard, err) from err
-                created[dashboard.url_path] = dashboard.title
+                created.append((dashboard, config))
         finally:
             manager.async_register_imported(created)
 

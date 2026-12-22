@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -17,6 +18,7 @@ from custom_components.dashboard_sync.github import (
     GitHubClient,
     GitHubConflictError,
     GitHubConnectionError,
+    GitHubError,
     GitHubNotFoundError,
     git_blob_sha,
 )
@@ -36,6 +38,11 @@ def github(aioclient_mock: AiohttpClientMocker) -> FakeGitHub:
 @pytest.fixture
 def client(hass: HomeAssistant, github: FakeGitHub) -> GitHubClient:
     return GitHubClient(async_get_clientsession(hass), "good-token", REPO, BRANCH)
+
+
+async def commit(client: GitHubClient, *args: Any) -> str | None:
+    """Commit auf dem aktuellen Stand."""
+    return await client.async_commit_files(await client.async_get_tree(), *args)
 
 
 # --- 2.1 Grundfunktionen -----------------------------------------------------
@@ -58,7 +65,8 @@ async def test_sends_token_and_api_headers(
 async def test_commit_writes_files_in_one_commit(
     client: GitHubClient, github: FakeGitHub
 ) -> None:
-    sha = await client.async_commit_files(
+    sha = await commit(
+        client,
         {"dashboards/a.yaml": "title: A\n", "dashboards/b.yaml": "title: B\n"},
         "Dashboards aktualisiert: a, b",
         AUTHOR,
@@ -79,7 +87,7 @@ async def test_commit_writes_files_in_one_commit(
 
 async def test_commit_deletes_files(client: GitHubClient, github: FakeGitHub) -> None:
     github.push_commit({"README.md": "x", "dashboards/old.yaml": "y"}, "setup")
-    await client.async_commit_files({"dashboards/old.yaml": None}, "rm", AUTHOR)
+    await commit(client, {"dashboards/old.yaml": None}, "rm", AUTHOR)
     assert github.files == {"README.md": "x"}
 
 
@@ -91,7 +99,8 @@ async def test_commit_without_changes_creates_no_commit(
     aioclient_mock.clear_requests()
     github.register(aioclient_mock)
 
-    result = await client.async_commit_files(
+    result = await commit(
+        client,
         {"dashboards/a.yaml": "title: A\n", "dashboards/gone.yaml": None},
         "noop",
         AUTHOR,
@@ -106,9 +115,7 @@ async def test_commit_only_sends_changed_files(
     client: GitHubClient, github: FakeGitHub, aioclient_mock: AiohttpClientMocker
 ) -> None:
     github.push_commit({"a.yaml": "same\n", "b.yaml": "old\n"}, "setup")
-    await client.async_commit_files(
-        {"a.yaml": "same\n", "b.yaml": "new\n"}, "m", AUTHOR
-    )
+    await commit(client, {"a.yaml": "same\n", "b.yaml": "new\n"}, "m", AUTHOR)
     tree_call = next(
         c for c in aioclient_mock.mock_calls if str(c[1]).endswith("/git/trees")
     )
@@ -164,14 +171,14 @@ async def test_validate_empty_repository(
 async def test_unreachable(client: GitHubClient, github: FakeGitHub) -> None:
     github.reachable = False
     with pytest.raises(GitHubConnectionError) as err:
-        await client.async_commit_files({"a": "b"}, "m", AUTHOR)
+        await commit(client, {"a": "b"}, "m", AUTHOR)
     assert err.value.reason == "cannot_connect"
 
 
 async def test_server_error(client: GitHubClient, github: FakeGitHub) -> None:
     github.failures[("POST", r"/git/commits$")] = 502
     with pytest.raises(GitHubConnectionError):
-        await client.async_commit_files({"a": "b"}, "m", AUTHOR)
+        await commit(client, {"a": "b"}, "m", AUTHOR)
 
 
 async def test_token_rejected_during_commit(
@@ -179,27 +186,26 @@ async def test_token_rejected_during_commit(
 ) -> None:
     github.failures[("POST", r"/git/trees$")] = 401
     with pytest.raises(GitHubAuthError):
-        await client.async_commit_files({"a": "b"}, "m", AUTHOR)
+        await commit(client, {"a": "b"}, "m", AUTHOR)
 
 
-async def test_retries_once_after_parallel_push(
+async def test_outdated_parent_changes_nothing(
     client: GitHubClient, github: FakeGitHub
 ) -> None:
-    github.before_ref_update = lambda g: g.push_commit(
-        {**g.files, "other.txt": "pushed meanwhile"}, "parallel"
-    )
-    await client.async_commit_files({"dashboards/a.yaml": "A\n"}, "m", AUTHOR)
-    assert github.files["other.txt"] == "pushed meanwhile"
-    assert github.files["dashboards/a.yaml"] == "A\n"
-    assert github.commits[github.head.parents[0]].message == "parallel"
-
-
-async def test_gives_up_after_second_conflict(
-    client: GitHubClient, github: FakeGitHub
-) -> None:
-    github.failures[("PATCH", r"/git/refs/heads/")] = 422
+    """Der Aufrufer muss mit dem neuen Stand neu entscheiden."""
+    parent = await client.async_get_tree()
+    github.push_commit({**github.files, "other.txt": "pushed meanwhile"}, "parallel")
     with pytest.raises(GitHubConflictError):
-        await client.async_commit_files({"a": "b"}, "m", AUTHOR)
+        await client.async_commit_files(parent, {"a": "b"}, "m", AUTHOR)
+    assert github.head.message == "parallel"
+
+
+async def test_truncated_tree_is_an_error(
+    client: GitHubClient, github: FakeGitHub
+) -> None:
+    github.truncated = True
+    with pytest.raises(GitHubError, match="incomplete"):
+        await client.async_get_tree()
 
 
 # --- 2.3 Blob-SHA ------------------------------------------------------------
@@ -231,7 +237,7 @@ def test_blob_sha_known_value() -> None:
 async def test_read_blob(client: GitHubClient, github: FakeGitHub) -> None:
     content = "title: Übersicht 🌱\n" * 20  # länger als eine Base64-Zeile
     github.push_commit({"dashboards/a.yaml": content}, "setup")
-    _, _, files = await client.async_get_files()
+    files = (await client.async_get_tree()).files
     blob = await client.async_read_blob(files["dashboards/a.yaml"])
     assert blob.decode() == content
 
@@ -242,26 +248,3 @@ async def test_read_blob_errors(client: GitHubClient, github: FakeGitHub) -> Non
     github.reachable = False
     with pytest.raises(GitHubConnectionError):
         await client.async_read_blob("0" * 40)
-
-
-async def test_rendered_file_is_rebuilt_on_conflict(
-    client: GitHubClient, github: FakeGitHub
-) -> None:
-    github.push_commit({"index": "alt", "weg": "x"}, "setup")
-    calls: list[tuple[bytes | None, set[str]]] = []
-
-    def render(current: bytes | None, paths: set[str]) -> str:
-        calls.append((current, paths))
-        return f"{(current or b'').decode()}+"
-
-    github.before_ref_update = lambda fake: fake.push_commit(
-        {"index": "neu", "weg": "x", "fremd": "y"}, "parallel"
-    )
-    await client.async_commit_files(
-        {"weg": None, "a": "1"}, "msg", AUTHOR, rendered={"index": render}
-    )
-    assert calls == [
-        (b"alt", {"index", "a"}),
-        (b"neu", {"index", "a", "fremd"}),
-    ]
-    assert github.files == {"index": "neu+", "a": "1", "fremd": "y"}

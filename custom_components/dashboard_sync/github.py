@@ -7,7 +7,6 @@ Schreibt Änderungen über die Git-Data-API als einen einzigen Commit
 from __future__ import annotations
 
 import base64
-from collections.abc import Callable
 from dataclasses import dataclass
 import hashlib
 import logging
@@ -20,10 +19,6 @@ _LOGGER = logging.getLogger(__name__)
 API_URL = "https://api.github.com"
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 FILE_MODE = "100644"
-
-# Erzeugt den Inhalt einer Datei aus ihrem bisherigen Inhalt (`None`, wenn es sie
-# nicht gibt) und den Pfaden, die nach dem Commit im Repository liegen.
-type RenderFile = Callable[[bytes | None, set[str]], str]
 
 
 class GitHubError(Exception):
@@ -67,6 +62,15 @@ class Author:
 
     name: str
     email: str
+
+
+@dataclass(frozen=True, slots=True)
+class Tree:
+    """Dateiliste eines Commits."""
+
+    commit: str
+    sha: str
+    files: dict[str, str]  # Pfad -> Blob-SHA
 
 
 def git_blob_sha(content: str) -> str:
@@ -154,31 +158,23 @@ class GitHubClient:
         ref = await self._request("GET", f"/git/ref/heads/{self.branch}")
         return ref["object"]["sha"]
 
-    async def async_get_files(
-        self, *, require_complete: bool = False
-    ) -> tuple[str, str, dict[str, str]]:
-        """Liefert (Commit-SHA, Tree-SHA, {Pfad: Blob-SHA}) des Branches.
+    async def async_get_tree(self, commit: str | None = None) -> Tree:
+        """Dateiliste eines Commits, ohne Angabe des neuesten auf dem Branch.
 
-        Mit `require_complete` ist eine von GitHub gekürzte Liste ein Fehler.
+        Eine von GitHub gekürzte Liste ist ein Fehler: Fehlende Dateien sähen
+        sonst aus wie gelöschte.
         """
-        commit_sha = await self.async_get_head_commit()
-        commit = await self._request("GET", f"/git/commits/{commit_sha}")
-        tree_sha = commit["tree"]["sha"]
+        commit = commit or await self.async_get_head_commit()
+        tree_sha = (await self._request("GET", f"/git/commits/{commit}"))["tree"]["sha"]
         tree = await self._request("GET", f"/git/trees/{tree_sha}?recursive=1")
         if tree.get("truncated"):
-            if require_complete:
-                raise GitHubError("GitHub returned an incomplete file list")
-            _LOGGER.warning(
-                "Repository tree of %s is truncated; change detection may be "
-                "incomplete",
-                self.repository,
-            )
+            raise GitHubError("GitHub returned an incomplete file list")
         files = {
             entry["path"]: entry["sha"]
             for entry in tree.get("tree", [])
             if entry.get("type") == "blob"
         }
-        return commit_sha, tree_sha, files
+        return Tree(commit, tree_sha, files)
 
     async def async_read_blob(self, sha: str) -> bytes:
         """Inhalt einer Datei anhand ihrer Blob-SHA."""
@@ -187,69 +183,34 @@ class GitHubClient:
 
     async def async_commit_files(
         self,
+        parent: Tree,
         files: dict[str, str | None],
         message: str,
         author: Author,
-        rendered: dict[str, RenderFile] | None = None,
     ) -> str | None:
-        """Schreibt Dateien in einem Commit.
+        """Schreibt Dateien in einem Commit auf dem Stand `parent`.
 
         `files` ordnet Pfade ihrem neuen Inhalt zu; `None` löscht die Datei.
-        `rendered` enthält Dateien, deren Inhalt vom Stand im Repository abhängt;
-        er wird bei jedem Versuch neu erzeugt.
         Unveränderte Dateien und Löschungen nicht vorhandener Dateien werden
         ausgelassen. Gibt die SHA des neuen Commits zurück oder `None`, wenn
-        es nichts zu ändern gab. Bei einem Konflikt wird einmal mit frischem
-        Stand wiederholt.
+        es nichts zu ändern gab.
+
+        Ist `parent` nicht mehr der neueste Commit, wird nichts geändert und
+        GitHubConflictError geworfen. Der Aufrufer muss dann neu entscheiden.
         """
-        try:
-            return await self._async_commit_once(files, message, author, rendered)
-        except GitHubConflictError:
-            _LOGGER.debug("Branch moved during commit, retrying once")
-            return await self._async_commit_once(files, message, author, rendered)
-
-    async def _async_commit_once(
-        self,
-        files: dict[str, str | None],
-        message: str,
-        author: Author,
-        rendered: dict[str, RenderFile] | None,
-    ) -> str | None:
-        parent_sha, tree_sha, existing = await self.async_get_files()
-
-        if rendered:
-            deleted = {path for path, content in files.items() if content is None}
-            paths = (existing.keys() | files.keys()) - deleted
-            files = dict(files)
-            for path, render in rendered.items():
-                current = (
-                    await self.async_read_blob(existing[path])
-                    if path in existing
-                    else None
-                )
-                files[path] = render(current, paths)
-
         entries: list[dict[str, Any]] = []
         for path, content in sorted(files.items()):
+            entry: dict[str, Any] = {"path": path, "mode": FILE_MODE, "type": "blob"}
             if content is None:
-                if path in existing:
-                    entries.append(
-                        {"path": path, "mode": FILE_MODE, "type": "blob", "sha": None}
-                    )
-            elif existing.get(path) != git_blob_sha(content):
-                entries.append(
-                    {
-                        "path": path,
-                        "mode": FILE_MODE,
-                        "type": "blob",
-                        "content": content,
-                    }
-                )
+                if path in parent.files:
+                    entries.append({**entry, "sha": None})
+            elif parent.files.get(path) != git_blob_sha(content):
+                entries.append({**entry, "content": content})
         if not entries:
             return None
 
         new_tree = await self._request(
-            "POST", "/git/trees", {"base_tree": tree_sha, "tree": entries}
+            "POST", "/git/trees", {"base_tree": parent.sha, "tree": entries}
         )
         commit = await self._request(
             "POST",
@@ -257,7 +218,7 @@ class GitHubClient:
             {
                 "message": message,
                 "tree": new_tree["sha"],
-                "parents": [parent_sha],
+                "parents": [parent.commit],
                 "author": {"name": author.name, "email": author.email},
             },
         )

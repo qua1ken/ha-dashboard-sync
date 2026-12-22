@@ -10,6 +10,11 @@ from typing import Any
 import pytest
 
 from custom_components.dashboard_sync import github
+from custom_components.dashboard_sync.repairs import (
+    ConflictRepairFlow,
+    DeletedRepairFlow,
+    QuestionRepairFlow,
+)
 
 COMPONENT = Path(__file__).parent.parent / "custom_components" / "dashboard_sync"
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
@@ -96,7 +101,7 @@ def test_config_flow_fields_are_translated() -> None:
 
 def test_server_issues_are_translated() -> None:
     for key, placeholders in (
-        ("server_dashboard_invalid", {"repository", "problems"}),
+        ("dashboard_invalid", {"repository", "problems"}),
         ("reserved_suffix", {"dashboards"}),
     ):
         assert f"issues.{key}.title" in STRINGS
@@ -110,3 +115,29 @@ def test_import_notice_is_translated() -> None:
     description = STRINGS[f"{prefix}.fix_flow.step.confirm.description"]
     assert set(PLACEHOLDER.findall(description)) == {"dashboards", "repository"}
     assert f"{prefix}.fix_flow.abort.not_loaded" in STRINGS
+
+
+@pytest.mark.parametrize(
+    ("key", "flow"),
+    [
+        ("conflict", ConflictRepairFlow),
+        ("conflict_invalid", ConflictRepairFlow),
+        ("deleted", DeletedRepairFlow),
+    ],
+)
+def test_questions_are_translated(key: str, flow: type[QuestionRepairFlow]) -> None:
+    prefix = f"issues.{key}"
+    assert set(PLACEHOLDER.findall(STRINGS[f"{prefix}.title"])) == {"dashboard"}
+    step = f"{prefix}.fix_flow.step.init"
+    assert set(PLACEHOLDER.findall(STRINGS[f"{step}.description"])) == {
+        "dashboard",
+        "repository",
+    }
+    options = {flow.keep_step, flow.take_step}
+    if key.endswith("_invalid"):
+        options = {flow.keep_step}
+    for option in options:
+        assert f"{step}.menu_options.{option}" in STRINGS
+        assert hasattr(flow, f"async_step_{option}")
+    for reason in ("not_loaded", "sync_failed", "changed", "not_applied"):
+        assert f"{prefix}.fix_flow.abort.{reason}" in STRINGS

@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "GitHub-Repository verbinden",
-        "description": "Die Dashboards werden in dieses Repository gesichert. Verwende ein privates Repository und ein Fine-grained Token, das nur **Contents: Read and write** auf dieses Repository hat.",
+        "description": "Die Dashboards werden mit diesem Repository synchronisiert. Verwende ein privates Repository und ein Fine-grained Token, das nur **Contents: Read and write** auf dieses Repository hat.",
         "data": {
           "repository": "Repository",
           "branch": "Branch",
@@ -47,16 +47,16 @@
       "init": {
         "title": "Dashboard-Sync-Optionen",
         "data": {
-          "included_dashboards": "Diese Dashboards sichern",
+          "included_dashboards": "Diese Dashboards synchronisieren",
           "add_dashboards": "Aus dem Repository hinzufügen",
           "server_dashboards": "Server-Dashboards (schreibgeschützt)",
           "quiet_period": "Ruhezeit"
         },
         "data_description": {
-          "included_dashboards": "Abgewählte Dashboards werden nicht mehr gesichert; ihre Dateien bleiben unverändert im Repository. Später angelegte Dashboards werden automatisch gesichert. „· GitHub“ kennzeichnet Dashboards, die aus dem Repository hinzugefügt wurden.",
-          "add_dashboards": "Diese Dashboards gibt es nur im Repository. Angehakte werden in Home Assistant angelegt und ab dann gesichert. Benutzerdefinierte Karten und Entitäten, die sie verwenden, werden nicht mit angelegt.",
+          "included_dashboards": "Abgewählte Dashboards werden nicht mehr synchronisiert; ihre Dateien bleiben unverändert im Repository. Angehakte werden in beide Richtungen gleich gehalten: Änderungen von hier gehen ins Repository, Änderungen im Repository werden hier übernommen. Später angelegte Dashboards sind automatisch dabei. „· GitHub“ kennzeichnet Dashboards, die aus dem Repository hinzugefügt wurden.",
+          "add_dashboards": "Diese Dashboards gibt es nur im Repository. Angehakte werden in Home Assistant angelegt und ab dann synchronisiert. Benutzerdefinierte Karten und Entitäten, die sie verwenden, werden nicht mit angelegt.",
           "server_dashboards": "Dashboards, deren Dateiname auf „-srv“ endet, werden nur im Repository gepflegt. Angehakte erscheinen in Home Assistant, lassen sich dort nicht bearbeiten und übernehmen Änderungen aus dem Repository innerhalb von 5 Minuten. Ihre Dateien werden nie verändert.",
-          "quiet_period": "Minuten ohne weitere Dashboard-Änderung, bevor gesichert wird."
+          "quiet_period": "Minuten ohne weitere Dashboard-Änderung, bevor ins Repository geschrieben wird."
         }
       }
     },
@@ -118,8 +118,8 @@
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Änderungen werden nach GitHub gesichert",
-            "description": "Diese Dashboards wurden aus {repository} hinzugefügt: {dashboards}.\n\nÄnderungen, die du in Home Assistant daran vornimmst, werden automatisch dorthin gesichert und ersetzen den bisherigen Stand. Frühere Stände bleiben im Git-Verlauf erhalten.\n\nMit Absenden bestätigst du diesen Hinweis."
+            "title": "Dashboards werden mit GitHub synchronisiert",
+            "description": "Diese Dashboards wurden aus {repository} hinzugefügt: {dashboards}.\n\nSie werden ab jetzt in beide Richtungen synchronisiert: Änderungen in Home Assistant werden automatisch ins Repository geschrieben, Änderungen dort werden hier übernommen. Frühere Stände bleiben im Git-Verlauf erhalten.\n\nMit Absenden bestätigst du diesen Hinweis."
           }
         },
         "abort": {
@@ -127,19 +127,81 @@
         }
       }
     },
-    "server_dashboard_invalid": {
-      "title": "Server-Dashboards konnten nicht aktualisiert werden",
-      "description": "Diese Server-Dashboards in {repository} konnten nicht geladen werden:\n\n{problems}\n\nGab es vorher einen funktionierenden Stand, bleibt er sichtbar. Korrigiere die Datei im Repository oder gib den Pfad in Home Assistant frei, falls er schon belegt ist. Der Hinweis verschwindet nach der nächsten erfolgreichen Aktualisierung."
+    "dashboard_invalid": {
+      "title": "Dashboards konnten nicht aus GitHub aktualisiert werden",
+      "description": "Diese Dateien in {repository} konnten nicht übernommen werden:\n\n{problems}\n\nDer letzte funktionierende Stand bleibt in Home Assistant sichtbar, die Dateien werden nicht verändert. Korrigiere die Datei im Repository oder gib den Pfad in Home Assistant frei, falls er schon belegt ist. Der Hinweis verschwindet nach der nächsten erfolgreichen Aktualisierung."
     },
     "reserved_suffix": {
       "title": "Dashboards mit der Endung „-srv“ werden nicht gesichert",
       "description": "Diese Dashboards wurden in Home Assistant angelegt, ihr Pfad endet aber auf „-srv“: {dashboards}.\n\nDie Endung ist für Dashboards reserviert, die nur im Repository gepflegt werden. Deshalb werden sie nicht gesichert.\n\nLiegt das Dashboard schon im Repository, lösche es in Home Assistant und hake es danach in den Optionen von Dashboard Sync unter „Server-Dashboards“ an. Die Datei im Repository bleibt erhalten. Andernfalls lege das Dashboard mit einem anderen Pfad neu an."
+    },
+    "conflict": {
+      "title": "Dashboard „{dashboard}“ wurde an zwei Stellen geändert",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Dashboard „{dashboard}“ wurde an zwei Stellen geändert",
+            "description": "„{dashboard}“ wurde seit dem letzten Abgleich hier und in {repository} geändert. Es wird erst wieder synchronisiert, wenn du eine Fassung gewählt hast.\n\nWählst du GitHub, wird die Fassung in Home Assistant ersetzt und lässt sich nicht wiederherstellen. Wählst du Home Assistant, bleibt die andere Fassung im Git-Verlauf.",
+            "menu_options": {
+              "home_assistant": "Fassung aus Home Assistant behalten",
+              "github": "Fassung aus GitHub übernehmen"
+            }
+          }
+        },
+        "abort": {
+          "not_loaded": "Dashboard Sync ist nicht geladen.",
+          "sync_failed": "Synchronisierung fehlgeschlagen: {error}",
+          "changed": "Das Dashboard oder sein Stand im Repository hat sich inzwischen geändert. Es wurde nichts überschrieben. Steht der Eintrag noch in der Liste, öffne ihn erneut.",
+          "not_applied": "Home Assistant konnte die Änderung nicht übernehmen. Einzelheiten stehen unter Reparaturen."
+        }
+      }
+    },
+    "conflict_invalid": {
+      "title": "Dashboard „{dashboard}“ wurde an zwei Stellen geändert",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Dashboard „{dashboard}“ wurde an zwei Stellen geändert",
+            "description": "„{dashboard}“ weicht von der Datei in {repository} ab, diese Datei ist aber kein gültiges Dashboard. Korrigiere sie im Repository oder ersetze sie durch die Fassung aus Home Assistant. Die ersetzte Fassung bleibt im Git-Verlauf.",
+            "menu_options": {
+              "home_assistant": "Fassung aus Home Assistant behalten"
+            }
+          }
+        },
+        "abort": {
+          "not_loaded": "Dashboard Sync ist nicht geladen.",
+          "sync_failed": "Synchronisierung fehlgeschlagen: {error}",
+          "changed": "Das Dashboard oder sein Stand im Repository hat sich inzwischen geändert. Es wurde nichts überschrieben. Steht der Eintrag noch in der Liste, öffne ihn erneut.",
+          "not_applied": "Home Assistant konnte die Änderung nicht übernehmen. Einzelheiten stehen unter Reparaturen."
+        }
+      }
+    },
+    "deleted": {
+      "title": "Dashboard „{dashboard}“ wurde im Repository gelöscht",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Dashboard „{dashboard}“ wurde im Repository gelöscht",
+            "description": "„{dashboard}“ wurde in {repository} gelöscht, zum Beispiel auf einer anderen Home-Assistant-Instanz. Hier ist es noch vorhanden und wird erst wieder synchronisiert, wenn du dich entschieden hast.\n\nLöschst du es auch hier, bleibt der zuletzt synchronisierte Stand im Git-Verlauf.",
+            "menu_options": {
+              "keep": "Behalten und wieder sichern",
+              "delete": "Hier auch löschen"
+            }
+          }
+        },
+        "abort": {
+          "not_loaded": "Dashboard Sync ist nicht geladen.",
+          "sync_failed": "Synchronisierung fehlgeschlagen: {error}",
+          "changed": "Das Dashboard oder sein Stand im Repository hat sich inzwischen geändert. Es wurde nichts überschrieben. Steht der Eintrag noch in der Liste, öffne ihn erneut.",
+          "not_applied": "Home Assistant konnte die Änderung nicht übernehmen. Einzelheiten stehen unter Reparaturen."
+        }
+      }
     }
   },
   "services": {
     "sync_now": {
-      "name": "Jetzt sichern",
-      "description": "Gleicht alle eingeschlossenen Dashboards mit dem Repository ab und committet Unterschiede sofort."
+      "name": "Jetzt synchronisieren",
+      "description": "Gleicht alle angehakten Dashboards in beide Richtungen mit dem Repository ab und übernimmt Unterschiede sofort."
     }
   },
   "exceptions": {

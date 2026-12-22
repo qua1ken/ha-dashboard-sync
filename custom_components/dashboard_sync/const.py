@@ -29,8 +29,11 @@ DEFAULT_DASHBOARD: Final = "lovelace"
 ISSUE_SYNC_PENDING: Final = "sync_pending"
 ISSUE_SYNC_FAILED: Final = "sync_failed"
 ISSUE_IMPORT_NOTICE: Final = "import_notice"
-ISSUE_SERVER_INVALID: Final = "server_dashboard_invalid"
+ISSUE_DASHBOARD_INVALID: Final = "dashboard_invalid"
 ISSUE_RESERVED_SUFFIX: Final = "reserved_suffix"
+# Je Dashboard ein Eintrag, der url_path folgt
+ISSUE_CONFLICT: Final = "conflict_"
+ISSUE_DELETED: Final = "deleted_"
 
 # Dashboards mit dieser Endung werden nur im Repository gepflegt
 SERVER_SUFFIX: Final = "-srv"

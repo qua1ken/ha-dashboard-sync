@@ -463,13 +463,12 @@ async def test_service_sync_now_full_compare(
     hass: HomeAssistant, storage: dict[str, Any], github: FakeGitHub
 ) -> None:
     await setup_synced(hass)
-    files = dict(github.files)
-    del files["dashboards/handy.yaml"]
-    github.push_commit(files, "jemand hat gelöscht")
+    # Ohne Ereignis geändert, z. B. während die Integration deaktiviert war
+    storage["lovelace.handy"] = dashboard_storage("lovelace.handy", {"views": []})
 
     await hass.services.async_call(DOMAIN, "sync_now", blocking=True)
 
-    assert "dashboards/handy.yaml" in github.files
+    assert github.files["dashboards/handy.yaml"] == "views: []\n"
 
 
 async def test_service_sync_now_failure(

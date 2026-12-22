@@ -1,14 +1,14 @@
-"""Legt Dashboards aus dem Repository in Home Assistant an.
+"""Überträgt Dashboards aus dem Repository nach Home Assistant.
 
 Home Assistant bietet dafür keine Python-Schnittstelle. Genutzt werden deshalb
-die WebSocket-Befehle, mit denen auch die Oberfläche Dashboards anlegt. Alle
-Zugriffe darauf sind hier gekapselt.
+die WebSocket-Befehle, mit denen auch die Oberfläche Dashboards anlegt, ändert
+und löscht. Alle Zugriffe darauf sind hier gekapselt.
 """
 
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import json
 import logging
 import re
@@ -23,9 +23,15 @@ from homeassistant.exceptions import HomeAssistantError
 import yaml
 
 from .const import DEFAULT_DASHBOARD, SERVER_SUFFIX
-from .dashboards import async_list_dashboards, is_server_dashboard
-from .export import DASHBOARD_DIR, INDEX_PATH, parse_index
+from .dashboards import (
+    DashboardInfo,
+    Metadata,
+    async_list_dashboards,
+    is_server_dashboard,
+)
+from .export import DASHBOARD_DIR
 from .github import GitHubClient
+from .repository import async_load_repository
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,28 +58,42 @@ class RepositoryDashboard:
     show_in_sidebar: bool = True
     require_admin: bool = False
 
+    @property
+    def meta(self) -> Metadata:
+        """Metadaten, wie sie in `dashboards.yaml` stehen."""
+        return Metadata(self.title, self.icon, self.show_in_sidebar, self.require_admin)
+
+
+def metadata_from_entry(entry: dict[str, Any], default: Metadata) -> Metadata:
+    """Metadaten eines Eintrags; Fehlendes und Ungültiges aus `default`."""
+    title = entry.get("title")
+    icon = entry.get("icon", default.icon)
+    show_in_sidebar = entry.get("show_in_sidebar")
+    require_admin = entry.get("require_admin")
+    return Metadata(
+        title=title if isinstance(title, str) and title else default.title,
+        icon=icon
+        if icon is None or (isinstance(icon, str) and ":" in icon)
+        else default.icon,
+        show_in_sidebar=show_in_sidebar
+        if isinstance(show_in_sidebar, bool)
+        else default.show_in_sidebar,
+        require_admin=require_admin
+        if isinstance(require_admin, bool)
+        else default.require_admin,
+    )
+
 
 def dashboard_from_index(
     url_path: str, blob_sha: str, entry: dict[str, Any]
 ) -> RepositoryDashboard:
     """Metadaten übernehmen; Fehlendes und Ungültiges durch Vorgaben ersetzen."""
-    title = entry.get("title")
-    icon = entry.get("icon")
-    show_in_sidebar = entry.get("show_in_sidebar")
-    require_admin = entry.get("require_admin")
     fallback = (
         url_path.removeprefix("dashboard-").removesuffix(SERVER_SUFFIX) or url_path
     )
-    return RepositoryDashboard(
-        url_path=url_path,
-        blob_sha=blob_sha,
-        title=title
-        if isinstance(title, str) and title
-        else re.sub(r"[-_]+", " ", fallback).strip().title() or url_path,
-        icon=icon if isinstance(icon, str) and ":" in icon else None,
-        show_in_sidebar=show_in_sidebar if isinstance(show_in_sidebar, bool) else True,
-        require_admin=require_admin if isinstance(require_admin, bool) else False,
-    )
+    title = re.sub(r"[-_]+", " ", fallback).strip().title() or url_path
+    meta = metadata_from_entry(entry, Metadata(title))
+    return RepositoryDashboard(url_path, blob_sha, **asdict(meta))
 
 
 async def async_is_path_taken(hass: HomeAssistant, url_path: str) -> bool:
@@ -88,22 +108,13 @@ async def async_is_path_taken(hass: HomeAssistant, url_path: str) -> bool:
 
 async def async_read_repository(client: GitHubClient) -> dict[str, RepositoryDashboard]:
     """Alle Dashboards im Repository, nach `url_path`."""
-    _, _, files = await client.async_get_files()
-    found = {
-        match[1]: sha
-        for path, sha in sorted(files.items())
-        if (match := FILE_RE.fullmatch(path))
-    }
-    if not found:
-        return {}
-    index = (
-        parse_index(await client.async_read_blob(files[INDEX_PATH]))
-        if INDEX_PATH in files
-        else {}
-    )
+    repository = await async_load_repository(client)
     return {
-        url_path: dashboard_from_index(url_path, sha, index.get(url_path, {}))
-        for url_path, sha in found.items()
+        match[1]: dashboard_from_index(
+            match[1], sha, repository.index.get(match[1], {})
+        )
+        for path, sha in sorted(repository.files.items())
+        if (match := FILE_RE.fullmatch(path))
     }
 
 
@@ -139,7 +150,14 @@ async def async_load_repository_config(
     hass: HomeAssistant, client: GitHubClient, dashboard: RepositoryDashboard
 ) -> dict[str, Any]:
     """Lädt und prüft die Konfiguration eines Dashboards aus dem Repository."""
-    content = await client.async_read_blob(dashboard.blob_sha)
+    return await async_load_config(hass, client, dashboard.blob_sha)
+
+
+async def async_load_config(
+    hass: HomeAssistant, client: GitHubClient, blob_sha: str
+) -> dict[str, Any]:
+    """Lädt und prüft eine Datei. Wirft DashboardImportError oder GitHubError."""
+    content = await client.async_read_blob(blob_sha)
     return await hass.async_add_executor_job(_parse_config, content)
 
 
@@ -168,6 +186,40 @@ async def async_create_dashboard(
         data["allow_single_word"] = True
     await _async_call(hass, "lovelace/dashboards/create", **data)
     await _async_call(hass, "lovelace/config/save", url_path=url_path, config=config)
+
+
+async def async_update_dashboard(
+    hass: HomeAssistant,
+    info: DashboardInfo,
+    config: dict[str, Any] | None,
+    meta: Metadata | None,
+) -> None:
+    """Ersetzt Inhalt und Metadaten eines vorhandenen Dashboards.
+
+    `None` lässt den jeweiligen Teil unverändert.
+    """
+    if config is not None:
+        await _async_call(
+            hass,
+            "lovelace/config/save",
+            url_path=None if info.is_legacy else info.url_path,
+            config=config,
+        )
+    if meta is not None and not info.is_legacy:
+        await _async_call(
+            hass,
+            "lovelace/dashboards/update",
+            dashboard_id=info.item_id,
+            **asdict(meta),
+        )
+
+
+async def async_delete_dashboard(hass: HomeAssistant, info: DashboardInfo) -> None:
+    """Löscht ein vorhandenes Dashboard."""
+    if info.is_legacy:
+        await _async_call(hass, "lovelace/config/delete", url_path=None)
+    else:
+        await _async_call(hass, "lovelace/dashboards/delete", dashboard_id=info.item_id)
 
 
 class _Connection:
