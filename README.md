@@ -5,7 +5,7 @@ Home-Assistant-Integration, die deine im UI bearbeiteten Dashboards automatisch 
 - Jede gespeicherte Dashboard-Änderung erscheint unter **Einstellungen → System → Reparaturen** als „Dashboard-Sicherung ausstehend“.
 - Nach einer Ruhezeit (Standard: 5 Minuten ohne weitere Änderung) werden alle ausstehenden Änderungen in **einem** Commit gesichert. Mit **Beheben** sicherst du sofort.
 - Schlägt eine Sicherung fehl (z. B. GitHub nicht erreichbar, Token abgelaufen), erscheint „Dashboard-Sicherung fehlgeschlagen“; die Änderungen bleiben vorgemerkt.
-- Neue Dashboards werden automatisch mitgesichert. Einzelne Dashboards kannst du ausschließen.
+- Neue Dashboards werden automatisch mitgesichert. Einzelne Dashboards kannst du in den Optionen abwählen.
 - Als Commit-Autor steht der Name deiner Home-Assistant-Instanz (Einstellungen → System → Allgemein → Name).
 
 Die Sicherung läuft nur in eine Richtung (Home Assistant → GitHub). Wiederherstellen aus GitHub ist noch nicht enthalten; im Notfall kopierst du den Inhalt einer Datei in den Raw-Konfigurationseditor des Dashboards.
@@ -56,7 +56,7 @@ Die Integration prüft Zugriff und Schreibrecht sofort. Direkt nach der Einricht
 
 **Einstellungen → Geräte & Dienste → Dashboard Sync → Konfigurieren**
 
-- **Diese Dashboards nicht sichern:** Alle anderen werden gesichert, auch später angelegte. Die Datei eines ausgeschlossenen Dashboards bleibt unverändert im Repository.
+- **Diese Dashboards sichern:** Standardmäßig sind alle angehakt, auch später angelegte. Entferne den Haken, um ein Dashboard nicht mehr zu sichern; seine Datei bleibt unverändert im Repository.
 - **Ruhezeit:** Minuten ohne weitere Änderung bis zur Sicherung (1–1440).
 
 ## Dienst

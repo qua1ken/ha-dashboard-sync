@@ -47,11 +47,11 @@
       "init": {
         "title": "Dashboard-Sync-Optionen",
         "data": {
-          "excluded_dashboards": "Diese Dashboards nicht sichern",
+          "included_dashboards": "Diese Dashboards sichern",
           "quiet_period": "Ruhezeit"
         },
         "data_description": {
-          "excluded_dashboards": "Alle anderen Dashboards werden gesichert, auch solche, die du später anlegst. Dateien ausgeschlossener Dashboards bleiben unverändert im Repository.",
+          "included_dashboards": "Abgewählte Dashboards werden nicht mehr gesichert; ihre Dateien bleiben unverändert im Repository. Später angelegte Dashboards werden automatisch gesichert.",
           "quiet_period": "Minuten ohne weitere Dashboard-Änderung, bevor gesichert wird."
         }
       }

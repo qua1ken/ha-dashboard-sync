@@ -47,11 +47,11 @@
       "init": {
         "title": "Dashboard Sync options",
         "data": {
-          "excluded_dashboards": "Do not back up these dashboards",
+          "included_dashboards": "Back up these dashboards",
           "quiet_period": "Quiet period"
         },
         "data_description": {
-          "excluded_dashboards": "All other dashboards are backed up, including ones you create later. Files of excluded dashboards stay in the repository unchanged.",
+          "included_dashboards": "Clear a dashboard to stop backing it up; its file stays in the repository unchanged. Dashboards you create later are backed up automatically.",
           "quiet_period": "Minutes without further dashboard changes before the backup runs."
         }
       }

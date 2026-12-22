@@ -77,5 +77,5 @@ def test_config_flow_fields_are_translated() -> None:
     for field in ("repository", "branch", "token"):
         assert f"config.step.user.data.{field}" in STRINGS
     assert "config.step.reauth_confirm.data.token" in STRINGS
-    for field in ("excluded_dashboards", "quiet_period"):
+    for field in ("included_dashboards", "quiet_period"):
         assert f"options.step.init.data.{field}" in STRINGS

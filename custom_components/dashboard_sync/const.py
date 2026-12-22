@@ -10,6 +10,8 @@ CONF_REPOSITORY: Final = "repository"
 CONF_BRANCH: Final = "branch"
 CONF_TOKEN: Final = "token"
 CONF_EXCLUDED: Final = "excluded_dashboards"
+# Nur Formularfeld im Options Flow; gespeichert wird CONF_EXCLUDED
+CONF_INCLUDED: Final = "included_dashboards"
 CONF_QUIET_PERIOD: Final = "quiet_period"
 
 DEFAULT_BRANCH: Final = "main"

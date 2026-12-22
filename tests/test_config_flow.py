@@ -16,11 +16,13 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 from custom_components.dashboard_sync.const import (
     CONF_BRANCH,
     CONF_EXCLUDED,
+    CONF_INCLUDED,
     CONF_QUIET_PERIOD,
     CONF_REPOSITORY,
     CONF_TOKEN,
     DOMAIN,
 )
+from custom_components.dashboard_sync.dashboards import async_list_dashboards
 
 from .fake_github import BRANCH, REPO, FakeGitHub
 from .test_dashboards_export import ENERGIE, LOVELACE, dashboards_storage
@@ -126,55 +128,118 @@ async def test_only_one_entry(
 # --- 4.2 Optionen ------------------------------------------------------------
 
 
-async def test_options_flow(
-    hass: HomeAssistant,
-    hass_storage: dict[str, Any],
-    github: FakeGitHub,
-    mock_entry: MockConfigEntry,
-) -> None:
-    hass_storage["lovelace_dashboards"] = dashboards_storage(
-        LOVELACE,
-        ENERGIE,
-        {**ENERGIE, "id": "y", "url_path": "yaml-dash", "mode": "yaml"},
-    )
-    await hass.config_entries.async_setup(mock_entry.entry_id)
-    await hass.async_block_till_done()
+YAML_DASHBOARD = {**ENERGIE, "id": "y", "url_path": "yaml-dash", "mode": "yaml"}
 
-    result = await hass.config_entries.options.async_init(mock_entry.entry_id)
+
+async def _open_options(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, Any]:
+    result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
-    selector = result["data_schema"].schema[CONF_EXCLUDED]
-    offered = [o["value"] for o in selector.config["options"]]
-    assert offered == ["dashboard-energie", "lovelace"]
-    assert selector.config["options"][1]["label"] == "Übersicht (lovelace)"
+    return result
 
+
+async def _save_options(
+    hass: HomeAssistant, result: dict[str, Any], user_input: dict[str, Any]
+) -> None:
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {CONF_EXCLUDED: ["lovelace", "dashboard-energie"], CONF_QUIET_PERIOD: 15},
+        result["flow_id"], {CONF_QUIET_PERIOD: 5, **user_input}
     )
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert mock_entry.options == {
-        CONF_EXCLUDED: ["dashboard-energie", "lovelace"],
-        CONF_QUIET_PERIOD: 15,
-    }
 
 
-async def test_options_flow_drops_vanished_dashboards(
+def _checked(result: dict[str, Any]) -> list[str]:
+    """Im Formular angehakte Dashboards."""
+    key = next(k for k in result["data_schema"].schema if k == CONF_INCLUDED)
+    return key.description["suggested_value"]
+
+
+@pytest.fixture
+async def options_entry(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],
     github: FakeGitHub,
     mock_entry: MockConfigEntry,
-) -> None:
-    hass_storage["lovelace_dashboards"] = dashboards_storage(ENERGIE)
-    hass.config_entries.async_update_entry(
-        mock_entry,
-        options={CONF_EXCLUDED: ["weg", "dashboard-energie"], CONF_QUIET_PERIOD: 5},
+) -> MockConfigEntry:
+    """Eingerichtete Integration mit zwei UI- und einem YAML-Dashboard."""
+    hass_storage["lovelace_dashboards"] = dashboards_storage(
+        LOVELACE, ENERGIE, YAML_DASHBOARD
     )
     await hass.config_entries.async_setup(mock_entry.entry_id)
-    result = await hass.config_entries.options.async_init(mock_entry.entry_id)
-    schema = result["data_schema"].schema
-    key = next(k for k in schema if k == CONF_EXCLUDED)
-    assert key.description["suggested_value"] == ["dashboard-energie"]
+    await hass.async_block_till_done()
+    return mock_entry
+
+
+async def test_options_all_checked_by_default(
+    hass: HomeAssistant, options_entry: MockConfigEntry
+) -> None:
+    result = await _open_options(hass, options_entry)
+    selector = result["data_schema"].schema[CONF_INCLUDED]
+    offered = [o["value"] for o in selector.config["options"]]
+    assert offered == ["dashboard-energie", "lovelace"]
+    assert selector.config["options"][1]["label"] == "Übersicht (lovelace)"
+    assert _checked(result) == ["dashboard-energie", "lovelace"]
+
+    await _save_options(
+        hass, result, {CONF_INCLUDED: _checked(result), CONF_QUIET_PERIOD: 15}
+    )
+    assert options_entry.options == {CONF_EXCLUDED: [], CONF_QUIET_PERIOD: 15}
+
+
+async def test_options_uncheck_and_recheck(
+    hass: HomeAssistant, options_entry: MockConfigEntry
+) -> None:
+    result = await _open_options(hass, options_entry)
+    await _save_options(hass, result, {CONF_INCLUDED: ["lovelace"]})
+    assert options_entry.options == {
+        CONF_EXCLUDED: ["dashboard-energie"],
+        CONF_QUIET_PERIOD: 5,
+    }
+
+    result = await _open_options(hass, options_entry)
+    assert _checked(result) == ["lovelace"]
+    await _save_options(
+        hass, result, {CONF_INCLUDED: ["lovelace", "dashboard-energie"]}
+    )
+    assert options_entry.options[CONF_EXCLUDED] == []
+
+
+@pytest.mark.parametrize("user_input", [{CONF_INCLUDED: []}, {}])
+async def test_options_uncheck_all(
+    hass: HomeAssistant, options_entry: MockConfigEntry, user_input: dict[str, Any]
+) -> None:
+    result = await _open_options(hass, options_entry)
+    await _save_options(hass, result, user_input)
+    assert options_entry.options[CONF_EXCLUDED] == ["dashboard-energie", "lovelace"]
+    assert _checked(await _open_options(hass, options_entry)) == []
+
+
+async def test_options_dashboard_created_while_form_open(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    options_entry: MockConfigEntry,
+) -> None:
+    result = await _open_options(hass, options_entry)
+    neu = {**ENERGIE, "id": "neu", "url_path": "dashboard-neu"}
+    hass_storage["lovelace_dashboards"] = dashboards_storage(LOVELACE, ENERGIE, neu)
+    assert "dashboard-neu" in await async_list_dashboards(hass)
+
+    await _save_options(hass, result, {CONF_INCLUDED: ["lovelace"]})
+    assert options_entry.options[CONF_EXCLUDED] == ["dashboard-energie"]
+    assert "dashboard-neu" in _checked(await _open_options(hass, options_entry))
+
+
+async def test_options_existing_exclusions_and_vanished_dashboards(
+    hass: HomeAssistant, options_entry: MockConfigEntry
+) -> None:
+    hass.config_entries.async_update_entry(
+        options_entry,
+        options={CONF_EXCLUDED: ["weg", "dashboard-energie"], CONF_QUIET_PERIOD: 5},
+    )
+    result = await _open_options(hass, options_entry)
+    assert _checked(result) == ["lovelace"]
+
+    await _save_options(hass, result, {CONF_INCLUDED: _checked(result)})
+    assert options_entry.options[CONF_EXCLUDED] == ["dashboard-energie"]
 
 
 async def test_options_quiet_period_bounds(

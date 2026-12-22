@@ -32,6 +32,7 @@ import probatio
 from .const import (
     CONF_BRANCH,
     CONF_EXCLUDED,
+    CONF_INCLUDED,
     CONF_QUIET_PERIOD,
     CONF_REPOSITORY,
     CONF_TOKEN,
@@ -155,38 +156,45 @@ class DashboardSyncConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class DashboardSyncOptionsFlow(OptionsFlowWithReload):
-    """Ausschlussliste und Ruhezeit."""
+    """Zu sichernde Dashboards und Ruhezeit.
+
+    Das Formular zeigt die eingeschlossenen Dashboards, gespeichert wird die
+    Ausschlussliste. So sind später angelegte Dashboards automatisch dabei.
+    """
+
+    # Im Formular angebotene Dashboards; nur diese können abgewählt worden sein
+    _offered: frozenset[str] = frozenset()
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Optionen bearbeiten."""
         if user_input is not None:
+            included = user_input.get(CONF_INCLUDED, [])
             return self.async_create_entry(
                 data={
-                    CONF_EXCLUDED: sorted(user_input.get(CONF_EXCLUDED, [])),
+                    CONF_EXCLUDED: sorted(self._offered.difference(included)),
                     CONF_QUIET_PERIOD: int(user_input[CONF_QUIET_PERIOD]),
                 }
             )
 
         dashboards = await async_list_dashboards(self.hass)
+        self._offered = frozenset(dashboards)
         options = [
             SelectOptionDict(value=info.url_path, label=f"{info.title} ({url_path})")
             for url_path, info in sorted(dashboards.items())
         ]
-        # Nur noch vorhandene Dashboards vorschlagen
         current = self.config_entry.options
+        excluded = current.get(CONF_EXCLUDED, [])
         suggested = {
-            CONF_EXCLUDED: [
-                url_path
-                for url_path in current.get(CONF_EXCLUDED, [])
-                if url_path in dashboards
+            CONF_INCLUDED: [
+                url_path for url_path in sorted(dashboards) if url_path not in excluded
             ],
             CONF_QUIET_PERIOD: current.get(CONF_QUIET_PERIOD, DEFAULT_QUIET_PERIOD),
         }
         schema = probatio.Schema(
             {
-                probatio.Optional(CONF_EXCLUDED): SelectSelector(
+                probatio.Optional(CONF_INCLUDED): SelectSelector(
                     SelectSelectorConfig(
                         options=options,
                         multiple=True,
