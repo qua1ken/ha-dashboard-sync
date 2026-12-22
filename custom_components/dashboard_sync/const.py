@@ -12,6 +12,8 @@ CONF_TOKEN: Final = "token"
 CONF_EXCLUDED: Final = "excluded_dashboards"
 # Nur Formularfeld im Options Flow; gespeichert wird CONF_EXCLUDED
 CONF_INCLUDED: Final = "included_dashboards"
+# Nur Formularfeld: Dashboards, die aus dem Repository angelegt werden sollen
+CONF_ADD: Final = "add_dashboards"
 CONF_QUIET_PERIOD: Final = "quiet_period"
 
 DEFAULT_BRANCH: Final = "main"
@@ -24,6 +26,7 @@ DEFAULT_DASHBOARD: Final = "lovelace"
 
 ISSUE_SYNC_PENDING: Final = "sync_pending"
 ISSUE_SYNC_FAILED: Final = "sync_failed"
+ISSUE_IMPORT_NOTICE: Final = "import_notice"
 
 SERVICE_SYNC_NOW: Final = "sync_now"
 

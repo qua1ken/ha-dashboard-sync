@@ -1,0 +1,202 @@
+"""Legt Dashboards aus dem Repository in Home Assistant an.
+
+Home Assistant bietet dafür keine Python-Schnittstelle. Genutzt werden deshalb
+die WebSocket-Befehle, mit denen auch die Oberfläche Dashboards anlegt. Alle
+Zugriffe darauf sind hier gekapselt.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+import json
+import logging
+import re
+from types import SimpleNamespace
+from typing import Any
+
+from homeassistant.components import websocket_api
+from homeassistant.components.frontend import async_panel_exists
+from homeassistant.components.lovelace.const import LOVELACE_DATA
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+import yaml
+
+from .const import DEFAULT_DASHBOARD
+from .dashboards import async_list_dashboards
+from .export import DASHBOARD_DIR, INDEX_PATH, parse_index
+from .github import GitHubClient
+
+_LOGGER = logging.getLogger(__name__)
+
+COMMAND_TIMEOUT = 10
+FILE_RE = re.compile(rf"{DASHBOARD_DIR}/([a-z0-9_-]+)\.yaml")
+
+
+class DashboardImportError(Exception):
+    """Anlegen fehlgeschlagen. `reason` ist ein Übersetzungsschlüssel."""
+
+    def __init__(self, reason: str, message: str = "") -> None:
+        super().__init__(message or reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True, slots=True)
+class RepositoryDashboard:
+    """Ein Dashboard, das nur im Repository existiert."""
+
+    url_path: str
+    blob_sha: str
+    title: str
+    icon: str | None = None
+    show_in_sidebar: bool = True
+    require_admin: bool = False
+
+
+def _from_index(
+    url_path: str, blob_sha: str, entry: dict[str, Any]
+) -> RepositoryDashboard:
+    """Metadaten übernehmen; Fehlendes und Ungültiges durch Vorgaben ersetzen."""
+    title = entry.get("title")
+    icon = entry.get("icon")
+    show_in_sidebar = entry.get("show_in_sidebar")
+    require_admin = entry.get("require_admin")
+    fallback = url_path.removeprefix("dashboard-") or url_path
+    return RepositoryDashboard(
+        url_path=url_path,
+        blob_sha=blob_sha,
+        title=title
+        if isinstance(title, str) and title
+        else re.sub(r"[-_]+", " ", fallback).strip().title() or url_path,
+        icon=icon if isinstance(icon, str) and ":" in icon else None,
+        show_in_sidebar=show_in_sidebar if isinstance(show_in_sidebar, bool) else True,
+        require_admin=require_admin if isinstance(require_admin, bool) else False,
+    )
+
+
+async def _async_is_taken(hass: HomeAssistant, url_path: str) -> bool:
+    """Ob der Pfad in Home Assistant schon belegt ist."""
+    if url_path in await async_list_dashboards(hass):
+        return True
+    if url_path == DEFAULT_DASHBOARD:
+        # Die Seite `lovelace` ist immer registriert, auch ohne Dashboard
+        return url_path in hass.data[LOVELACE_DATA].dashboards
+    return async_panel_exists(hass, url_path)
+
+
+async def async_find_repository_dashboards(
+    hass: HomeAssistant, client: GitHubClient
+) -> dict[str, RepositoryDashboard]:
+    """Dashboards, die im Repository liegen und in Home Assistant fehlen."""
+    _, _, files = await client.async_get_files()
+    found = {
+        match[1]: sha
+        for path, sha in sorted(files.items())
+        if (match := FILE_RE.fullmatch(path))
+        and not await _async_is_taken(hass, match[1])
+    }
+    if not found:
+        return {}
+    index = (
+        parse_index(await client.async_read_blob(files[INDEX_PATH]))
+        if INDEX_PATH in files
+        else {}
+    )
+    return {
+        url_path: _from_index(url_path, sha, index.get(url_path, {}))
+        for url_path, sha in found.items()
+    }
+
+
+def _parse_config(content: bytes) -> dict[str, Any]:
+    """Prüft den Inhalt einer Datei. Wirft DashboardImportError."""
+    try:
+        config = yaml.safe_load(content)
+        # Nur, was HA auch speichern kann; Schlüssel werden dabei zu Text
+        config = json.loads(json.dumps(config, allow_nan=False))
+    except (yaml.YAMLError, ValueError, TypeError, RecursionError) as err:
+        raise DashboardImportError("import_invalid_file", str(err)) from err
+    if not isinstance(config, dict) or not (
+        isinstance(config.get("views"), list)
+        or isinstance(config.get("strategy"), dict)
+    ):
+        raise DashboardImportError("import_invalid_file", "no views or strategy")
+    return config
+
+
+async def async_load_repository_config(
+    hass: HomeAssistant, client: GitHubClient, dashboard: RepositoryDashboard
+) -> dict[str, Any]:
+    """Lädt und prüft die Konfiguration eines Dashboards aus dem Repository."""
+    content = await client.async_read_blob(dashboard.blob_sha)
+    return await hass.async_add_executor_job(_parse_config, content)
+
+
+async def async_create_dashboard(
+    hass: HomeAssistant, dashboard: RepositoryDashboard, config: dict[str, Any]
+) -> None:
+    """Legt ein Dashboard an. Überschreibt nie ein vorhandenes."""
+    url_path = dashboard.url_path
+    if await _async_is_taken(hass, url_path):
+        raise DashboardImportError("import_path_in_use")
+
+    if url_path == DEFAULT_DASHBOARD:
+        # HA macht daraus beim nächsten Start selbst einen Eintrag in der Liste
+        await _async_call(hass, "lovelace/config/save", url_path=None, config=config)
+        return
+
+    data: dict[str, Any] = {
+        "url_path": url_path,
+        "title": dashboard.title,
+        "show_in_sidebar": dashboard.show_in_sidebar,
+        "require_admin": dashboard.require_admin,
+    }
+    if dashboard.icon:
+        data["icon"] = dashboard.icon
+    if "-" not in url_path:
+        data["allow_single_word"] = True
+    await _async_call(hass, "lovelace/dashboards/create", **data)
+    await _async_call(hass, "lovelace/config/save", url_path=url_path, config=config)
+
+
+class _Connection:
+    """Nimmt die Antwort eines WebSocket-Befehls entgegen.
+
+    Bewusst nicht `ActiveConnection`: Deren Konstruktor ändert sich zwischen
+    HA-Versionen. Der Options Flow ist nur für Administratoren erreichbar.
+    """
+
+    def __init__(self, result: asyncio.Future[Any]) -> None:
+        self.user = SimpleNamespace(is_admin=True)
+        self._result = result
+
+    @callback
+    def send_result(self, msg_id: int, result: Any = None) -> None:
+        if not self._result.done():
+            self._result.set_result(result)
+
+    @callback
+    def send_error(self, msg_id: int, code: str, message: str, **_: Any) -> None:
+        self.async_handle_exception({}, HomeAssistantError(f"{code}: {message}"))
+
+    @callback
+    def async_handle_exception(self, msg: dict[str, Any], err: Exception) -> None:
+        if not self._result.done():
+            self._result.set_exception(err)
+
+
+async def _async_call(hass: HomeAssistant, command: str, **data: Any) -> Any:
+    """Führt einen WebSocket-Befehl von Home Assistant direkt aus."""
+    try:
+        handler, schema = hass.data[websocket_api.DOMAIN][command]
+        msg = {"id": 1, "type": command, **data}
+        result: asyncio.Future[Any] = hass.loop.create_future()
+        async with asyncio.timeout(COMMAND_TIMEOUT):
+            handler(hass, _Connection(result), schema(msg) if schema else msg)
+            return await result
+    except Exception as err:
+        # Interne Schnittstelle: Nach einem HA-Update ist jeder Fehler denkbar
+        _LOGGER.warning("Home Assistant command %s failed: %r", command, err)
+        raise DashboardImportError(
+            "import_failed", str(err) or type(err).__name__
+        ) from err

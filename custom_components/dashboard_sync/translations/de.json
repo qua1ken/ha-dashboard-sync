@@ -48,13 +48,21 @@
         "title": "Dashboard-Sync-Optionen",
         "data": {
           "included_dashboards": "Diese Dashboards sichern",
+          "add_dashboards": "Aus dem Repository hinzufügen",
           "quiet_period": "Ruhezeit"
         },
         "data_description": {
-          "included_dashboards": "Abgewählte Dashboards werden nicht mehr gesichert; ihre Dateien bleiben unverändert im Repository. Später angelegte Dashboards werden automatisch gesichert.",
+          "included_dashboards": "Abgewählte Dashboards werden nicht mehr gesichert; ihre Dateien bleiben unverändert im Repository. Später angelegte Dashboards werden automatisch gesichert. „· GitHub“ kennzeichnet Dashboards, die aus dem Repository hinzugefügt wurden.",
+          "add_dashboards": "Diese Dashboards gibt es nur im Repository. Angehakte werden in Home Assistant angelegt und ab dann gesichert. Benutzerdefinierte Karten und Entitäten, die sie verwenden, werden nicht mit angelegt.",
           "quiet_period": "Minuten ohne weitere Dashboard-Änderung, bevor gesichert wird."
         }
       }
+    },
+    "error": {
+      "repository_unavailable": "Das Repository ist nicht lesbar, daher lassen sich gerade keine Dashboards hinzufügen: {error}. Die übrigen Optionen kannst du trotzdem ändern.",
+      "import_invalid_file": "{dashboard}: Die Datei im Repository ist kein gültiges Dashboard ({error}). Es wurde nichts hinzugefügt.",
+      "import_path_in_use": "{dashboard}: Dieser Pfad ist in Home Assistant bereits belegt. Das vorhandene Dashboard wurde nicht verändert.",
+      "import_failed": "{dashboard} konnte nicht hinzugefügt werden: {error}"
     }
   },
   "issues": {
@@ -99,6 +107,20 @@
         },
         "abort": {
           "sync_failed": "Sicherung erneut fehlgeschlagen: {error}",
+          "not_loaded": "Dashboard Sync ist nicht geladen."
+        }
+      }
+    },
+    "import_notice": {
+      "title": "Dashboards aus GitHub hinzugefügt",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Änderungen werden nach GitHub gesichert",
+            "description": "Diese Dashboards wurden aus {repository} hinzugefügt: {dashboards}.\n\nÄnderungen, die du in Home Assistant daran vornimmst, werden automatisch dorthin gesichert und ersetzen den bisherigen Stand. Frühere Stände bleiben im Git-Verlauf erhalten.\n\nMit Absenden bestätigst du diesen Hinweis."
+          }
+        },
+        "abort": {
           "not_loaded": "Dashboard Sync ist nicht geladen."
         }
       }

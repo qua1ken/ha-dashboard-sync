@@ -6,7 +6,8 @@ Siehe design.md D4-D8 und D10.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from functools import partial
 import logging
 import time
 from typing import Any
@@ -29,6 +30,7 @@ from .const import (
     DEFAULT_AUTHOR,
     DEFAULT_QUIET_PERIOD,
     DOMAIN,
+    ISSUE_IMPORT_NOTICE,
     ISSUE_SYNC_FAILED,
     ISSUE_SYNC_PENDING,
 )
@@ -38,7 +40,7 @@ from .dashboards import (
     async_load_dashboard_config,
     normalize_url_path,
 )
-from .export import INDEX_PATH, dashboard_path, render_dashboard, render_index
+from .export import INDEX_PATH, dashboard_path, merge_index, render_dashboard
 from .github import Author, GitHubAuthError, GitHubClient, GitHubError
 
 _LOGGER = logging.getLogger(__name__)
@@ -91,6 +93,10 @@ class DashboardSyncManager:
             entry.data[CONF_BRANCH],
         )
         self.pending: set[str] = set()
+        # Aus dem Repository angelegte Dashboards und davon die, deren Hinweis
+        # noch nicht bestätigt ist (url_path -> Titel)
+        self.imported: set[str] = set()
+        self.import_unconfirmed: dict[str, str] = {}
         self.last_error: GitHubError | None = None
         self._store: Store[dict[str, Any]] = Store(hass, STATE_VERSION, STATE_KEY)
         self._initialized = False
@@ -120,9 +126,17 @@ class DashboardSyncManager:
         """Zustand laden, Listener registrieren, ggf. Erst-Sicherung vormerken."""
         state = await self._store.async_load() or {}
         self.pending = set(state.get("pending", []))
+        self.imported = set(state.get("imported", []))
+        self.import_unconfirmed = dict(state.get("import_unconfirmed", {}))
         self._initialized = state.get("initialized", False)
+        if self.pending:
+            # Direkt nach einem Neuladen kann die Liste auf der Platte veraltet
+            # sein. Ohne Wartezeit gälte ein neues Dashboard als gelöscht.
+            self._last_change = time.monotonic()
         self._known = await async_list_dashboards(self.hass)
-        self._titles = {u: i.title for u, i in self._known.items()}
+        self._titles = self.import_unconfirmed | {
+            u: i.title for u, i in self._known.items()
+        }
 
         if not self._initialized:
             # Erste Sicherung nach der Einrichtung: alles einmal abgleichen (D6)
@@ -142,6 +156,7 @@ class DashboardSyncManager:
         )
         self.entry.async_on_unload(self._async_cancel_timers)
 
+        self._async_update_import_notice()
         if self.pending:
             self._async_update_pending_issue()
             self._async_restart_timer()
@@ -154,7 +169,12 @@ class DashboardSyncManager:
                 setattr(self, attr, None)
 
     def _state(self) -> dict[str, Any]:
-        return {"pending": sorted(self.pending), "initialized": self._initialized}
+        return {
+            "pending": sorted(self.pending),
+            "initialized": self._initialized,
+            "imported": sorted(self.imported),
+            "import_unconfirmed": self.import_unconfirmed,
+        }
 
     @callback
     def _async_save_state(self) -> None:
@@ -170,6 +190,7 @@ class DashboardSyncManager:
         self._async_cancel_timers()
         ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SYNC_PENDING)
         ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SYNC_FAILED)
+        ir.async_delete_issue(self.hass, DOMAIN, ISSUE_IMPORT_NOTICE)
         await self._store.async_remove()
 
     # --- Änderungen erkennen -----------------------------------------------
@@ -208,6 +229,8 @@ class DashboardSyncManager:
         self._titles.update({u: i.title for u, i in current.items()})
         if changed:
             self.async_mark_pending(changed)
+            # Gelöschte ausgeschlossene Dashboards durchlaufen keine Sicherung
+            self._async_forget_imported((changed - current.keys()) & self.excluded)
 
     @callback
     def async_mark_pending(self, url_paths: Iterable[str]) -> None:
@@ -270,6 +293,7 @@ class DashboardSyncManager:
                 return False
 
             self.pending -= batch
+            self._async_forget_imported(batch - dashboards.keys())
             self.last_error = None
             self._async_save_state()
             ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SYNC_FAILED)
@@ -284,7 +308,7 @@ class DashboardSyncManager:
     ) -> None:
         excluded = self.excluded
         included = {u: i for u, i in dashboards.items() if u not in excluded}
-        files: dict[str, str | None] = {INDEX_PATH: render_index(included.values())}
+        files: dict[str, str | None] = {}
         updated: list[str] = []
         removed: list[str] = []
 
@@ -304,7 +328,10 @@ class DashboardSyncManager:
                     files[dashboard_path(url_path)] = render_dashboard(config)
 
         sha = await self.client.async_commit_files(
-            files, commit_message(updated, removed), commit_author(self.hass)
+            files,
+            commit_message(updated, removed),
+            commit_author(self.hass),
+            rendered={INDEX_PATH: partial(merge_index, included.values())},
         )
         if sha:
             _LOGGER.info("Backed up dashboards to %s (%s)", self.client.repository, sha)
@@ -348,6 +375,60 @@ class DashboardSyncManager:
             is_persistent=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key=ISSUE_SYNC_PENDING,
+            translation_placeholders={
+                "dashboards": ", ".join(names),
+                "repository": self.client.repository,
+            },
+        )
+
+    # --- Aus dem Repository angelegte Dashboards ------------------------------
+
+    @callback
+    def async_register_imported(self, dashboards: Mapping[str, str]) -> None:
+        """Merkt sich die Herkunft (url_path -> Titel) und zeigt den Hinweis an."""
+        if not dashboards:
+            return
+        self.imported |= dashboards.keys()
+        self.import_unconfirmed |= dashboards
+        self._titles.update(dashboards)
+        self._async_save_state()
+        self._async_update_import_notice()
+
+    @callback
+    def async_confirm_import(self) -> None:
+        """Hinweis auf die Rücksicherung bestätigt."""
+        self.import_unconfirmed = {}
+        self._async_save_state()
+        self._async_update_import_notice()
+
+    @callback
+    def _async_forget_imported(self, url_paths: set[str]) -> None:
+        """Herkunft vergessen, wenn das Dashboard gelöscht wurde."""
+        if not url_paths & self.imported:
+            return
+        self.imported -= url_paths
+        self.import_unconfirmed = {
+            u: t for u, t in self.import_unconfirmed.items() if u not in url_paths
+        }
+        self._async_save_state()
+        self._async_update_import_notice()
+
+    @callback
+    def _async_update_import_notice(self) -> None:
+        if not self.import_unconfirmed:
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_IMPORT_NOTICE)
+            return
+        names = sorted(
+            self._titles.get(u, t) for u, t in self.import_unconfirmed.items()
+        )
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ISSUE_IMPORT_NOTICE,
+            is_fixable=True,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_IMPORT_NOTICE,
             translation_placeholders={
                 "dashboards": ", ".join(names),
                 "repository": self.client.repository,

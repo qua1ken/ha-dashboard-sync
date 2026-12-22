@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Callable
 from dataclasses import dataclass, field
 import hashlib
@@ -148,6 +149,16 @@ class FakeGitHub:
                 for p, c in sorted(self.trees[m[1]].items())
             ]
             return self._resp(method, url, 200, {"tree": tree, "truncated": False})
+
+        if method == "GET" and (m := re.fullmatch(r"/git/blobs/(\w+)", sub)):
+            for files in self.trees.values():
+                for content in files.values():
+                    if git_blob_sha(content) == m[1]:
+                        encoded = base64.encodebytes(content.encode()).decode()
+                        return self._resp(
+                            method, url, 200, {"content": encoded, "encoding": "base64"}
+                        )
+            return self._resp(method, url, 404, {"message": "Not Found"})
 
         if method == "POST" and sub == "/git/trees":
             files = dict(self.trees[data["base_tree"]])

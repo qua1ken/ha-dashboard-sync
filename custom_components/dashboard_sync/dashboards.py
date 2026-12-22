@@ -39,7 +39,7 @@ def normalize_url_path(url_path: str | None) -> str:
 
 
 def _store(hass: HomeAssistant, key: str) -> Store[dict[str, Any]]:
-    # read_only: diese Integration schreibt nie in den Lovelace-Storage
+    # read_only: Angelegt wird nur über Home Assistant selbst (importer.py)
     return Store(hass, STORAGE_VERSION, key, read_only=True)
 
 

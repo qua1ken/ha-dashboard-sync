@@ -6,6 +6,8 @@ Schreibt Änderungen über die Git-Data-API als einen einzigen Commit
 
 from __future__ import annotations
 
+import base64
+from collections.abc import Callable
 from dataclasses import dataclass
 import hashlib
 import logging
@@ -18,6 +20,10 @@ _LOGGER = logging.getLogger(__name__)
 API_URL = "https://api.github.com"
 REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 FILE_MODE = "100644"
+
+# Erzeugt den Inhalt einer Datei aus ihrem bisherigen Inhalt (`None`, wenn es sie
+# nicht gibt) und den Pfaden, die nach dem Commit im Repository liegen.
+type RenderFile = Callable[[bytes | None, set[str]], str]
 
 
 class GitHubError(Exception):
@@ -166,33 +172,54 @@ class GitHubClient:
         }
         return commit_sha, tree_sha, files
 
+    async def async_read_blob(self, sha: str) -> bytes:
+        """Inhalt einer Datei anhand ihrer Blob-SHA."""
+        blob = await self._request("GET", f"/git/blobs/{sha}")
+        return base64.b64decode(blob["content"])
+
     async def async_commit_files(
         self,
         files: dict[str, str | None],
         message: str,
         author: Author,
+        rendered: dict[str, RenderFile] | None = None,
     ) -> str | None:
         """Schreibt Dateien in einem Commit.
 
         `files` ordnet Pfade ihrem neuen Inhalt zu; `None` löscht die Datei.
+        `rendered` enthält Dateien, deren Inhalt vom Stand im Repository abhängt;
+        er wird bei jedem Versuch neu erzeugt.
         Unveränderte Dateien und Löschungen nicht vorhandener Dateien werden
         ausgelassen. Gibt die SHA des neuen Commits zurück oder `None`, wenn
         es nichts zu ändern gab. Bei einem Konflikt wird einmal mit frischem
         Stand wiederholt.
         """
         try:
-            return await self._async_commit_once(files, message, author)
+            return await self._async_commit_once(files, message, author, rendered)
         except GitHubConflictError:
             _LOGGER.debug("Branch moved during commit, retrying once")
-            return await self._async_commit_once(files, message, author)
+            return await self._async_commit_once(files, message, author, rendered)
 
     async def _async_commit_once(
         self,
         files: dict[str, str | None],
         message: str,
         author: Author,
+        rendered: dict[str, RenderFile] | None,
     ) -> str | None:
         parent_sha, tree_sha, existing = await self.async_get_files()
+
+        if rendered:
+            deleted = {path for path, content in files.items() if content is None}
+            paths = (existing.keys() | files.keys()) - deleted
+            files = dict(files)
+            for path, render in rendered.items():
+                current = (
+                    await self.async_read_blob(existing[path])
+                    if path in existing
+                    else None
+                )
+                files[path] = render(current, paths)
 
         entries: list[dict[str, Any]] = []
         for path, content in sorted(files.items()):

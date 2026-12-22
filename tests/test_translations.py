@@ -77,5 +77,21 @@ def test_config_flow_fields_are_translated() -> None:
     for field in ("repository", "branch", "token"):
         assert f"config.step.user.data.{field}" in STRINGS
     assert "config.step.reauth_confirm.data.token" in STRINGS
-    for field in ("included_dashboards", "quiet_period"):
+    for field in ("included_dashboards", "add_dashboards", "quiet_period"):
         assert f"options.step.init.data.{field}" in STRINGS
+        assert f"options.step.init.data_description.{field}" in STRINGS
+    for error in (
+        "repository_unavailable",
+        "import_invalid_file",
+        "import_path_in_use",
+        "import_failed",
+    ):
+        assert f"options.error.{error}" in STRINGS
+
+
+def test_import_notice_is_translated() -> None:
+    prefix = "issues.import_notice"
+    assert f"{prefix}.title" in STRINGS
+    description = STRINGS[f"{prefix}.fix_flow.step.confirm.description"]
+    assert set(PLACEHOLDER.findall(description)) == {"dashboards", "repository"}
+    assert f"{prefix}.fix_flow.abort.not_loaded" in STRINGS

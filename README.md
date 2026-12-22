@@ -6,9 +6,10 @@ Home-Assistant-Integration, die deine im UI bearbeiteten Dashboards automatisch 
 - Nach einer Ruhezeit (Standard: 5 Minuten ohne weitere Änderung) werden alle ausstehenden Änderungen in **einem** Commit gesichert. Mit **Beheben** sicherst du sofort.
 - Schlägt eine Sicherung fehl (z. B. GitHub nicht erreichbar, Token abgelaufen), erscheint „Dashboard-Sicherung fehlgeschlagen“; die Änderungen bleiben vorgemerkt.
 - Neue Dashboards werden automatisch mitgesichert. Einzelne Dashboards kannst du in den Optionen abwählen.
+- Dashboards, die nur im Repository liegen, kannst du in den Optionen in Home Assistant anlegen.
 - Als Commit-Autor steht der Name deiner Home-Assistant-Instanz (Einstellungen → System → Allgemein → Name).
 
-Die Sicherung läuft nur in eine Richtung (Home Assistant → GitHub). Wiederherstellen aus GitHub ist noch nicht enthalten; im Notfall kopierst du den Inhalt einer Datei in den Raw-Konfigurationseditor des Dashboards.
+Automatisch gesichert wird nur von Home Assistant nach GitHub. In die andere Richtung legst du [fehlende Dashboards aus dem Repository](#dashboards-aus-dem-repository-hinzufügen) an. Dashboards, die in Home Assistant schon existieren, werden nie aus GitHub überschrieben; um einen älteren Stand zurückzuholen, kopierst du den Inhalt der Datei in den Raw-Konfigurationseditor des Dashboards.
 
 ## Voraussetzungen
 
@@ -56,8 +57,23 @@ Die Integration prüft Zugriff und Schreibrecht sofort. Direkt nach der Einricht
 
 **Einstellungen → Geräte & Dienste → Dashboard Sync → Konfigurieren**
 
-- **Diese Dashboards sichern:** Standardmäßig sind alle angehakt, auch später angelegte. Entferne den Haken, um ein Dashboard nicht mehr zu sichern; seine Datei bleibt unverändert im Repository.
+- **Diese Dashboards sichern:** Standardmäßig sind alle angehakt, auch später angelegte. Entferne den Haken, um ein Dashboard nicht mehr zu sichern; seine Datei bleibt unverändert im Repository. „· GitHub“ kennzeichnet Dashboards, die aus dem Repository hinzugefügt wurden.
+- **Aus dem Repository hinzufügen:** Dashboards, die es nur im Repository gibt. Die Auswahl erscheint nur, wenn es solche gibt.
 - **Ruhezeit:** Minuten ohne weitere Änderung bis zur Sicherung (1–1440).
+
+## Dashboards aus dem Repository hinzufügen
+
+Zum Beispiel nach einer Neuinstallation, nach versehentlichem Löschen oder um ein Dashboard einer anderen Instanz zu übernehmen:
+
+1. In den Optionen unter **Aus dem Repository hinzufügen** die gewünschten Dashboards anhaken und speichern. Sie sind sofort in Home Assistant vorhanden, mit Titel, Icon und Sichtbarkeit aus `dashboards.yaml`.
+2. Unter **Einstellungen → System → Reparaturen** erscheint der Hinweis „Dashboards aus GitHub hinzugefügt“: Änderungen an diesen Dashboards werden ab jetzt zurück nach GitHub gesichert. Mit **Beheben** bestätigst du ihn. Die Sicherung läuft auch ohne Bestätigung.
+
+Zu beachten:
+
+- Benutzerdefinierte Karten und Entitäten, die ein Dashboard verwendet, werden nicht mit angelegt.
+- Beim Standard-Dashboard (`lovelace`) wird nur der Inhalt übernommen; Titel und Icon vergibt Home Assistant.
+- Existiert ein Dashboard nach einer Neuinstallation auf beiden Seiten, ersetzt die erste Sicherung die Datei im Repository durch den Stand aus Home Assistant. Der alte Stand bleibt im Git-Verlauf.
+- Ein in Home Assistant gelöschtes Dashboard wird nur bis zur nächsten Sicherung angeboten; danach ist seine Datei aus dem Repository entfernt.
 
 ## Dienst
 
@@ -70,7 +86,7 @@ action: dashboard_sync.sync_now
 ## Aufbau des Repositorys
 
 ```
-dashboards.yaml              Liste: url_path, Titel, Icon, Sidebar, Admin-only
+dashboards.yaml              Liste aller Dashboards im Repository: url_path, Titel, Icon, Sidebar, Admin-only
 dashboards/
   lovelace.yaml              Standard-Dashboard
   dashboard-energie.yaml     ein YAML pro Dashboard, benannt nach dem url_path
@@ -96,4 +112,4 @@ uv pip install --python .venv -r requirements_test.txt
 
 ### Versionen und Releases
 
-Die Version steht in `manifest.json` und `pyproject.toml`. Kommt eine neue Minor- oder Major-Version (`x.y.0`) auf `main`, veröffentlicht der Workflow `release.yml` nach erfolgreichen Tests automatisch das Release `vx.y.0`. Patch-Versionen (`x.y.1`, `x.y.2`, …) erzeugen kein Release und erscheinen in Home Assistant daher nicht als Update; sie sind im nächsten Release enthalten.
+Die Version steht in `manifest.json` und `pyproject.toml`. Kommt eine neue Minor- oder Major-Version (`x.y.0`) auf `main`, veröffentlicht der Workflow `release.yml` nach erfolgreichen Tests automatisch das Release `x.y.0` (Tag ohne `v`). Patch-Versionen (`x.y.1`, `x.y.2`, …) erzeugen kein Release und erscheinen in Home Assistant daher nicht als Update; sie sind im nächsten Release enthalten.

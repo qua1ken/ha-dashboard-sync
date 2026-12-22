@@ -223,3 +223,45 @@ def test_blob_sha_matches_git(content: str) -> None:
 def test_blob_sha_known_value() -> None:
     # `printf 'hello\n' | git hash-object --stdin`
     assert git_blob_sha("hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a"
+
+
+# --- Dateiinhalte lesen ------------------------------------------------------
+
+
+async def test_read_blob(client: GitHubClient, github: FakeGitHub) -> None:
+    content = "title: Übersicht 🌱\n" * 20  # länger als eine Base64-Zeile
+    github.push_commit({"dashboards/a.yaml": content}, "setup")
+    _, _, files = await client.async_get_files()
+    blob = await client.async_read_blob(files["dashboards/a.yaml"])
+    assert blob.decode() == content
+
+
+async def test_read_blob_errors(client: GitHubClient, github: FakeGitHub) -> None:
+    with pytest.raises(GitHubNotFoundError):
+        await client.async_read_blob("0" * 40)
+    github.reachable = False
+    with pytest.raises(GitHubConnectionError):
+        await client.async_read_blob("0" * 40)
+
+
+async def test_rendered_file_is_rebuilt_on_conflict(
+    client: GitHubClient, github: FakeGitHub
+) -> None:
+    github.push_commit({"index": "alt", "weg": "x"}, "setup")
+    calls: list[tuple[bytes | None, set[str]]] = []
+
+    def render(current: bytes | None, paths: set[str]) -> str:
+        calls.append((current, paths))
+        return f"{(current or b'').decode()}+"
+
+    github.before_ref_update = lambda fake: fake.push_commit(
+        {"index": "neu", "weg": "x", "fremd": "y"}, "parallel"
+    )
+    await client.async_commit_files(
+        {"weg": None, "a": "1"}, "msg", AUTHOR, rendered={"index": render}
+    )
+    assert calls == [
+        (b"alt", {"index", "a"}),
+        (b"neu", {"index", "a", "fremd"}),
+    ]
+    assert github.files == {"index": "neu+", "a": "1", "fremd": "y"}

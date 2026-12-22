@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+import logging
 from typing import Any
 
 import yaml
 
 from .dashboards import DashboardInfo
+
+_LOGGER = logging.getLogger(__name__)
 
 DASHBOARD_DIR = "dashboards"
 INDEX_PATH = "dashboards.yaml"
@@ -51,8 +54,51 @@ def render_dashboard(config: dict[str, Any]) -> str:
     return dump_yaml(config)
 
 
-def render_index(dashboards: Iterable[DashboardInfo]) -> str:
-    """Inhalt von `dashboards.yaml`: Metadaten der gesicherten Dashboards."""
+def parse_index(content: bytes | None) -> dict[str, dict[str, Any]]:
+    """Einträge aus `dashboards.yaml`, nach `url_path`.
+
+    Ein fehlender oder unlesbarer Index ergibt keine Einträge.
+    """
+    if content is None:
+        return {}
+    try:
+        data = yaml.safe_load(content)
+    except (yaml.YAMLError, ValueError) as err:
+        _LOGGER.warning("Ignoring unreadable %s: %s", INDEX_PATH, err)
+        return {}
+    entries = data.get("dashboards") if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        _LOGGER.warning("Ignoring %s: no list of dashboards found", INDEX_PATH)
+        return {}
+    return {
+        entry["url_path"]: entry
+        for entry in entries
+        if isinstance(entry, dict) and isinstance(entry.get("url_path"), str)
+    }
+
+
+def merge_index(
+    dashboards: Iterable[DashboardInfo], current: bytes | None, paths: set[str]
+) -> str:
+    """Neuer Index, der Einträge nicht gesicherter Dashboards behält.
+
+    Behalten werden Einträge, deren Datei in `paths` liegt: So bleiben Titel und
+    Icon von Dashboards erhalten, die nur noch im Repository existieren.
+    """
+    dashboards = list(dashboards)
+    included = {info.url_path for info in dashboards}
+    keep = [
+        entry
+        for url_path, entry in parse_index(current).items()
+        if url_path not in included and dashboard_path(url_path) in paths
+    ]
+    return render_index(dashboards, keep)
+
+
+def render_index(
+    dashboards: Iterable[DashboardInfo], keep: Iterable[dict[str, Any]] = ()
+) -> str:
+    """Inhalt von `dashboards.yaml`: Metadaten der Dashboards im Repository."""
     entries = [
         {
             "url_path": info.url_path,
@@ -61,6 +107,7 @@ def render_index(dashboards: Iterable[DashboardInfo]) -> str:
             "show_in_sidebar": info.show_in_sidebar,
             "require_admin": info.require_admin,
         }
-        for info in sorted(dashboards, key=lambda info: info.url_path)
+        for info in dashboards
     ]
+    entries = sorted([*entries, *keep], key=lambda entry: entry["url_path"])
     return dump_yaml({"dashboards": entries})

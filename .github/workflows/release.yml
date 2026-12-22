@@ -29,11 +29,11 @@ jobs:
             exit 0
           fi
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
-          if grep -qxF "v$version" <<< "$releases"; then
-            echo "v$version ist bereits veröffentlicht"
+          if grep -qxF "$version" <<< "$releases"; then
+            echo "$version ist bereits veröffentlicht"
             exit 0
           fi
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$version" >> "$GITHUB_OUTPUT"
 
   tests:
     needs: check

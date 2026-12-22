@@ -48,13 +48,21 @@
         "title": "Dashboard Sync options",
         "data": {
           "included_dashboards": "Back up these dashboards",
+          "add_dashboards": "Add from the repository",
           "quiet_period": "Quiet period"
         },
         "data_description": {
-          "included_dashboards": "Clear a dashboard to stop backing it up; its file stays in the repository unchanged. Dashboards you create later are backed up automatically.",
+          "included_dashboards": "Clear a dashboard to stop backing it up; its file stays in the repository unchanged. Dashboards you create later are backed up automatically. “· GitHub” marks dashboards that were added from the repository.",
+          "add_dashboards": "These dashboards exist only in the repository. Selected ones are created in Home Assistant and backed up from then on. Custom cards and entities they use are not added.",
           "quiet_period": "Minutes without further dashboard changes before the backup runs."
         }
       }
+    },
+    "error": {
+      "repository_unavailable": "Could not read the repository, so no dashboards can be added right now: {error}. You can still change the other options.",
+      "import_invalid_file": "{dashboard}: the file in the repository is not a valid dashboard ({error}). Nothing was added.",
+      "import_path_in_use": "{dashboard}: this path is already in use in Home Assistant. The existing dashboard was not changed.",
+      "import_failed": "{dashboard} could not be added: {error}"
     }
   },
   "issues": {
@@ -99,6 +107,20 @@
         },
         "abort": {
           "sync_failed": "Backup failed again: {error}",
+          "not_loaded": "Dashboard Sync is not loaded."
+        }
+      }
+    },
+    "import_notice": {
+      "title": "Dashboards added from GitHub",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Changes are backed up to GitHub",
+            "description": "These dashboards were added from {repository}: {dashboards}.\n\nChanges you make to them in Home Assistant are backed up to the repository automatically and replace the version stored there. Earlier versions remain in the Git history.\n\nSubmit to confirm this notice."
+          }
+        },
+        "abort": {
           "not_loaded": "Dashboard Sync is not loaded."
         }
       }

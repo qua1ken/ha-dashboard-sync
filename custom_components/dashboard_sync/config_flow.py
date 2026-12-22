@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 import logging
 import re
 from typing import Any
 
+from homeassistant.components.frontend import async_panel_exists
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlowWithReload,
@@ -30,6 +33,7 @@ from homeassistant.helpers.selector import (
 import probatio
 
 from .const import (
+    CONF_ADD,
     CONF_BRANCH,
     CONF_EXCLUDED,
     CONF_INCLUDED,
@@ -44,8 +48,21 @@ from .const import (
 )
 from .dashboards import async_list_dashboards
 from .github import GitHubClient, GitHubError
+from .importer import (
+    DashboardImportError,
+    RepositoryDashboard,
+    async_create_dashboard,
+    async_find_repository_dashboards,
+    async_load_repository_config,
+)
+from .sync import DashboardSyncManager
 
 _LOGGER = logging.getLogger(__name__)
+
+# Höchstdauer für das Lesen des Repositorys beim Öffnen der Optionen
+REPOSITORY_TIMEOUT = 10
+# Kennzeichnet Dashboards, die aus dem Repository angelegt wurden
+IMPORTED_SUFFIX = " · GitHub"
 
 REPOSITORY_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
@@ -164,55 +181,169 @@ class DashboardSyncOptionsFlow(OptionsFlowWithReload):
 
     # Im Formular angebotene Dashboards; nur diese können abgewählt worden sein
     _offered: frozenset[str] = frozenset()
+    # Dashboards, die im Repository liegen und hier fehlen
+    _addable: Mapping[str, RepositoryDashboard] = {}
+
+    @property
+    def _manager(self) -> DashboardSyncManager | None:
+        entry = self.config_entry
+        return entry.runtime_data if entry.state is ConfigEntryState.LOADED else None
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Optionen bearbeiten."""
+        errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {}
         if user_input is not None:
             included = user_input.get(CONF_INCLUDED, [])
-            return self.async_create_entry(
-                data={
-                    CONF_EXCLUDED: sorted(self._offered.difference(included)),
-                    CONF_QUIET_PERIOD: int(user_input[CONF_QUIET_PERIOD]),
+            try:
+                await self._async_add_dashboards(user_input.get(CONF_ADD, []))
+            except _AddDashboardError as err:
+                errors["base"] = err.reason
+                placeholders = {"dashboard": err.dashboard, "error": str(err)}
+            else:
+                return self.async_create_entry(
+                    data={
+                        CONF_EXCLUDED: sorted(self._offered.difference(included)),
+                        CONF_QUIET_PERIOD: int(user_input[CONF_QUIET_PERIOD]),
+                    }
+                )
+            excluded = self._offered.difference(included)
+            quiet_period = user_input[CONF_QUIET_PERIOD]
+        else:
+            current = self.config_entry.options
+            excluded = frozenset(current.get(CONF_EXCLUDED, []))
+            quiet_period = current.get(CONF_QUIET_PERIOD, DEFAULT_QUIET_PERIOD)
+
+        try:
+            await self._async_find_addable()
+        except (GitHubError, TimeoutError) as err:
+            if not errors:
+                errors["base"] = "repository_unavailable"
+                placeholders = {"error": str(err) or type(err).__name__}
+
+        titles = await self._async_dashboard_titles()
+        self._offered = frozenset(titles)
+        imported = self._manager.imported if self._manager else set()
+        fields: dict[Any, Any] = {
+            probatio.Optional(CONF_INCLUDED): _dashboard_selector(
+                {
+                    url_path: f"{title} ({url_path})"
+                    + (IMPORTED_SUFFIX if url_path in imported else "")
+                    for url_path, title in titles.items()
                 }
             )
-
-        dashboards = await async_list_dashboards(self.hass)
-        self._offered = frozenset(dashboards)
-        options = [
-            SelectOptionDict(value=info.url_path, label=f"{info.title} ({url_path})")
-            for url_path, info in sorted(dashboards.items())
-        ]
-        current = self.config_entry.options
-        excluded = current.get(CONF_EXCLUDED, [])
-        suggested = {
-            CONF_INCLUDED: [
-                url_path for url_path in sorted(dashboards) if url_path not in excluded
-            ],
-            CONF_QUIET_PERIOD: current.get(CONF_QUIET_PERIOD, DEFAULT_QUIET_PERIOD),
         }
-        schema = probatio.Schema(
-            {
-                probatio.Optional(CONF_INCLUDED): SelectSelector(
-                    SelectSelectorConfig(
-                        options=options,
-                        multiple=True,
-                        mode=SelectSelectorMode.LIST,
-                    )
-                ),
-                probatio.Required(CONF_QUIET_PERIOD): NumberSelector(
-                    NumberSelectorConfig(
-                        min=MIN_QUIET_PERIOD,
-                        max=MAX_QUIET_PERIOD,
-                        step=1,
-                        unit_of_measurement="min",
-                        mode=NumberSelectorMode.BOX,
-                    )
-                ),
-            }
+        suggested = {
+            CONF_INCLUDED: [u for u in sorted(titles) if u not in excluded],
+            CONF_QUIET_PERIOD: quiet_period,
+        }
+        if self._addable:
+            fields[probatio.Optional(CONF_ADD)] = _dashboard_selector(
+                {u: f"{d.title} ({u})" for u, d in self._addable.items()}
+            )
+            suggested[CONF_ADD] = [
+                u for u in (user_input or {}).get(CONF_ADD, []) if u in self._addable
+            ]
+        fields[probatio.Required(CONF_QUIET_PERIOD)] = NumberSelector(
+            NumberSelectorConfig(
+                min=MIN_QUIET_PERIOD,
+                max=MAX_QUIET_PERIOD,
+                step=1,
+                unit_of_measurement="min",
+                mode=NumberSelectorMode.BOX,
+            )
         )
         return self.async_show_form(
             step_id="init",
-            data_schema=self.add_suggested_values_to_schema(schema, suggested),
+            data_schema=self.add_suggested_values_to_schema(
+                probatio.Schema(fields), suggested
+            ),
+            errors=errors,
+            description_placeholders=placeholders,
         )
+
+    async def _async_dashboard_titles(self) -> dict[str, str]:
+        """Titel aller sicherbaren Dashboards, nach `url_path`."""
+        dashboards = await async_list_dashboards(self.hass)
+        titles = {url_path: info.title for url_path, info in dashboards.items()}
+        if manager := self._manager:
+            # Gerade angelegte Dashboards schreibt HA erst nach 10 s auf die Platte
+            for url_path, title in manager.import_unconfirmed.items():
+                if url_path not in titles and async_panel_exists(self.hass, url_path):
+                    titles[url_path] = title
+        return titles
+
+    async def _async_find_addable(self) -> None:
+        """Repository nach Dashboards durchsuchen, die hier fehlen."""
+        self._addable = {}
+        if manager := self._manager:
+            async with asyncio.timeout(REPOSITORY_TIMEOUT):
+                self._addable = await async_find_repository_dashboards(
+                    self.hass, manager.client
+                )
+
+    async def _async_add_dashboards(self, url_paths: list[str]) -> None:
+        """Legt die angehakten Dashboards an, nachdem alle geprüft wurden."""
+        if not url_paths:
+            return
+        dashboards = [self._addable[url_path] for url_path in url_paths]
+        if (manager := self._manager) is None:
+            raise _AddDashboardError(
+                dashboards[0].title, "import_failed", "Dashboard Sync is not loaded"
+            )
+
+        configs = []
+        for dashboard in dashboards:
+            try:
+                configs.append(
+                    await async_load_repository_config(
+                        self.hass, manager.client, dashboard
+                    )
+                )
+            except (DashboardImportError, GitHubError) as err:
+                raise _AddDashboardError.wrap(dashboard, err) from err
+
+        created: dict[str, str] = {}
+        try:
+            for dashboard, config in zip(dashboards, configs, strict=True):
+                try:
+                    await async_create_dashboard(self.hass, dashboard, config)
+                except DashboardImportError as err:
+                    raise _AddDashboardError.wrap(dashboard, err) from err
+                created[dashboard.url_path] = dashboard.title
+        finally:
+            manager.async_register_imported(created)
+
+
+class _AddDashboardError(Exception):
+    """Ein Dashboard konnte nicht angelegt werden."""
+
+    def __init__(self, dashboard: str, reason: str, message: str) -> None:
+        super().__init__(message)
+        self.dashboard = dashboard
+        self.reason = reason
+
+    @classmethod
+    def wrap(
+        cls, dashboard: RepositoryDashboard, err: DashboardImportError | GitHubError
+    ) -> _AddDashboardError:
+        reason = (
+            err.reason if isinstance(err, DashboardImportError) else "import_failed"
+        )
+        return cls(f"{dashboard.title} ({dashboard.url_path})", reason, str(err))
+
+
+def _dashboard_selector(labels: Mapping[str, str]) -> SelectSelector:
+    """Mehrfachauswahl von Dashboards (url_path -> Beschriftung)."""
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[
+                SelectOptionDict(value=url_path, label=label)
+                for url_path, label in sorted(labels.items())
+            ],
+            multiple=True,
+            mode=SelectSelectorMode.LIST,
+        )
+    )
