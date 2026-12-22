@@ -22,7 +22,7 @@ Die Integration SHALL über die Home-Assistant-Oberfläche eingerichtet werden, 
 - **THEN** zeigt die Einrichtung einen entsprechenden Fehler an und legt keine Integration an
 
 ### Requirement: Ausschlussliste
-Die Integration SHALL alle UI-verwalteten Dashboards sichern, ausgenommen die, die der Nutzer in den Optionen abgewählt und damit ausgeschlossen hat. Die Optionen MUST alle aktuell vorhandenen UI-verwalteten Dashboards zur Auswahl anbieten. Ein angehaktes Dashboard MUST bedeuten, dass es gesichert wird; standardmäßig MUST jedes Dashboard angehakt sein.
+Die Integration SHALL alle UI-verwalteten Dashboards sichern, ausgenommen die, die der Nutzer in den Optionen abgewählt und damit ausgeschlossen hat, und die mit dem Suffix `-srv`. Die Optionen MUST alle übrigen aktuell vorhandenen UI-verwalteten Dashboards zur Auswahl anbieten. Ein angehaktes Dashboard MUST bedeuten, dass es gesichert wird; standardmäßig MUST jedes Dashboard angehakt sein.
 
 #### Scenario: Standardmäßig alle angehakt
 - **WHEN** der Nutzer die Optionen öffnet, ohne je ein Dashboard abgewählt zu haben
@@ -60,8 +60,12 @@ Die Integration SHALL alle UI-verwalteten Dashboards sichern, ausgenommen die, d
 - **WHEN** ein bereits gesichertes Dashboard nachträglich ausgeschlossen wird
 - **THEN** bleibt seine Datei im Repository unverändert erhalten
 
+#### Scenario: Suffix für Server-Dashboards
+- **WHEN** in der Oberfläche ein Dashboard mit dem Pfad `garten-srv` angelegt oder gespeichert wird
+- **THEN** wird es weder gesichert noch unter „Diese Dashboards sichern“ angeboten
+
 ### Requirement: YAML-Dashboards sind nicht Teil der Sicherung
-Dashboards im YAML-Modus SHALL weder gesichert noch in den Optionen zur Auswahl angeboten werden.
+Dashboards, die in der Konfiguration von Home Assistant im YAML-Modus definiert sind, SHALL weder gesichert noch in den Optionen zur Auswahl angeboten werden.
 
 #### Scenario: YAML-Dashboard vorhanden
 - **WHEN** ein Dashboard im YAML-Modus konfiguriert ist

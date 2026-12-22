@@ -106,6 +106,7 @@ So richtest du eins ein:
 Zu beachten:
 
 - Wer in das Repository schreiben darf, bestimmt den Inhalt dieser Dashboards.
+- Beim Bearbeiten meldet Home Assistant „Die grafische Benutzeroberfläche ist im YAML-Modus nicht verfügbar“. Das ist beabsichtigt: Ändere stattdessen die Datei im Repository.
 - `!secret` und `!include` sind nicht erlaubt.
 - Kommentare in `dashboards.yaml` gehen verloren, weil die Sicherung diese Datei neu schreibt.
 - Die Dashboards werden von Dashboard Sync bereitgestellt. Entfernst oder deaktivierst du die Integration, verschwinden sie aus Home Assistant; die Dateien bleiben.
@@ -148,6 +149,8 @@ uv pip install --python .venv -r requirements_test.txt
 ```
 
 ### Versionen und Releases
+
+Release Notes stehen in `release-notes/<Version>.md`. Fehlt die Datei, erzeugt GitHub sie automatisch.
 
 Die Version steht in `manifest.json` und `pyproject.toml`. Kommt eine neue Version auf `main`, veröffentlicht der Workflow `release.yml` sie nach erfolgreichen Tests automatisch, mit der Version als Tag (ohne `v`):
 
