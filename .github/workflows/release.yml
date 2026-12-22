@@ -1,7 +1,8 @@
 name: Release
 
-# Veröffentlicht ein Release, sobald auf main eine neue Minor- oder
-# Major-Version (x.y.0) im Manifest steht. Patch-Versionen lösen keins aus.
+# Veröffentlicht ein Release, sobald auf main eine neue Version im Manifest
+# steht: Minor- und Major-Versionen (x.y.0) als normales Release,
+# Patch-Versionen als Vorabversion (Pre-release).
 on:
   push:
     branches: [main]
@@ -17,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
       - id: version
@@ -24,16 +26,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(jq -r .version custom_components/dashboard_sync/manifest.json)
-          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
-            echo "$version: kein Release (nur für x.y.0)"
-            exit 0
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.([0-9]+)$ ]]; then
+            echo "::error::Ungültige Version im Manifest: $version"
+            exit 1
           fi
+          [[ ${BASH_REMATCH[1]} == 0 ]] && prerelease=false || prerelease=true
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
           if grep -qxF "$version" <<< "$releases"; then
             echo "$version ist bereits veröffentlicht"
             exit 0
           fi
           echo "tag=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
   tests:
     needs: check
@@ -49,6 +53,8 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.check.outputs.tag }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+            --target "$GITHUB_SHA" --title "$TAG" --generate-notes \
+            --prerelease="$PRERELEASE"

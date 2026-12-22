@@ -63,7 +63,7 @@ Der Hinweis ist ein dritter Reparatur-Eintrag `import_notice` (Severity `warning
 - Bestätigungsschritt im Optionsformular: verworfen, er wäre nur einmal beim Hinzufügen zu sehen und nicht dort, wo die übrigen Sicherungshinweise stehen.
 
 ### D9: Zuerst 0.2.1, nach dem Archivieren 0.3.0
-Bis der Change getestet und archiviert ist, trägt der Stand auf `main` die Patch-Version 0.2.1 und löst kein Release aus. Mit dem Archivieren folgt 0.3.0; das löst das automatische Release aus, und die Funktion erscheint in Home Assistant als Update.
+Bis der Change getestet und archiviert ist, trägt der Stand auf `main` eine Patch-Version (0.2.1), die nur als Vorabversion erscheint. Mit dem Archivieren folgt 0.3.0; das löst das normale Release aus, und die Funktion erscheint in Home Assistant als Update.
 
 ## Risks / Trade-offs
 

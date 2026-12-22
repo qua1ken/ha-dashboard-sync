@@ -27,6 +27,6 @@
 
 ## Workflow follow-up
 
-- Umsetzung in Home Assistant testen (Stand `main`).
+- Umsetzung in Home Assistant testen (Vorabversion 0.2.x).
 - Beim Archivieren den Zweck (Purpose) der Spec `dashboard-sync` um das Hinzufügen aus dem Repository ergänzen.
 - Nach dem Archivieren die Version auf 0.3.0 setzen und pushen; das löst das Release aus.

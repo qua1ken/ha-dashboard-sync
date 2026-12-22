@@ -112,4 +112,7 @@ uv pip install --python .venv -r requirements_test.txt
 
 ### Versionen und Releases
 
-Die Version steht in `manifest.json` und `pyproject.toml`. Kommt eine neue Minor- oder Major-Version (`x.y.0`) auf `main`, veröffentlicht der Workflow `release.yml` nach erfolgreichen Tests automatisch das Release `x.y.0` (Tag ohne `v`). Patch-Versionen (`x.y.1`, `x.y.2`, …) erzeugen kein Release und erscheinen in Home Assistant daher nicht als Update; sie sind im nächsten Release enthalten.
+Die Version steht in `manifest.json` und `pyproject.toml`. Kommt eine neue Version auf `main`, veröffentlicht der Workflow `release.yml` sie nach erfolgreichen Tests automatisch, mit der Version als Tag (ohne `v`):
+
+- **Minor- und Major-Versionen** (`x.y.0`) als normales Release, das alle als Update erhalten.
+- **Patch-Versionen** (`x.y.1`, `x.y.2`, …) als Vorabversion zum Testen. Home Assistant bietet sie nur an, wenn für Dashboard Sync die Entität **Pre-release** aktiviert und eingeschaltet ist (**Einstellungen → Geräte & Dienste → Marketplace**).
