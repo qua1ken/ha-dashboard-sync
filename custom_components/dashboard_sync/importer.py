@@ -22,8 +22,8 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 import yaml
 
-from .const import DEFAULT_DASHBOARD
-from .dashboards import async_list_dashboards
+from .const import DEFAULT_DASHBOARD, SERVER_SUFFIX
+from .dashboards import async_list_dashboards, is_server_dashboard
 from .export import DASHBOARD_DIR, INDEX_PATH, parse_index
 from .github import GitHubClient
 
@@ -43,7 +43,7 @@ class DashboardImportError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class RepositoryDashboard:
-    """Ein Dashboard, das nur im Repository existiert."""
+    """Ein Dashboard im Repository mit seinen Metadaten."""
 
     url_path: str
     blob_sha: str
@@ -53,7 +53,7 @@ class RepositoryDashboard:
     require_admin: bool = False
 
 
-def _from_index(
+def dashboard_from_index(
     url_path: str, blob_sha: str, entry: dict[str, Any]
 ) -> RepositoryDashboard:
     """Metadaten übernehmen; Fehlendes und Ungültiges durch Vorgaben ersetzen."""
@@ -61,7 +61,9 @@ def _from_index(
     icon = entry.get("icon")
     show_in_sidebar = entry.get("show_in_sidebar")
     require_admin = entry.get("require_admin")
-    fallback = url_path.removeprefix("dashboard-") or url_path
+    fallback = (
+        url_path.removeprefix("dashboard-").removesuffix(SERVER_SUFFIX) or url_path
+    )
     return RepositoryDashboard(
         url_path=url_path,
         blob_sha=blob_sha,
@@ -74,7 +76,7 @@ def _from_index(
     )
 
 
-async def _async_is_taken(hass: HomeAssistant, url_path: str) -> bool:
+async def async_is_path_taken(hass: HomeAssistant, url_path: str) -> bool:
     """Ob der Pfad in Home Assistant schon belegt ist."""
     if url_path in await async_list_dashboards(hass):
         return True
@@ -84,16 +86,13 @@ async def _async_is_taken(hass: HomeAssistant, url_path: str) -> bool:
     return async_panel_exists(hass, url_path)
 
 
-async def async_find_repository_dashboards(
-    hass: HomeAssistant, client: GitHubClient
-) -> dict[str, RepositoryDashboard]:
-    """Dashboards, die im Repository liegen und in Home Assistant fehlen."""
+async def async_read_repository(client: GitHubClient) -> dict[str, RepositoryDashboard]:
+    """Alle Dashboards im Repository, nach `url_path`."""
     _, _, files = await client.async_get_files()
     found = {
         match[1]: sha
         for path, sha in sorted(files.items())
         if (match := FILE_RE.fullmatch(path))
-        and not await _async_is_taken(hass, match[1])
     }
     if not found:
         return {}
@@ -103,8 +102,20 @@ async def async_find_repository_dashboards(
         else {}
     )
     return {
-        url_path: _from_index(url_path, sha, index.get(url_path, {}))
+        url_path: dashboard_from_index(url_path, sha, index.get(url_path, {}))
         for url_path, sha in found.items()
+    }
+
+
+async def async_filter_addable(
+    hass: HomeAssistant, dashboards: dict[str, RepositoryDashboard]
+) -> dict[str, RepositoryDashboard]:
+    """Dashboards, die in Home Assistant fehlen und dort bearbeitbar wären."""
+    return {
+        url_path: dashboard
+        for url_path, dashboard in dashboards.items()
+        if not is_server_dashboard(url_path)
+        and not await async_is_path_taken(hass, url_path)
     }
 
 
@@ -137,7 +148,7 @@ async def async_create_dashboard(
 ) -> None:
     """Legt ein Dashboard an. Überschreibt nie ein vorhandenes."""
     url_path = dashboard.url_path
-    if await _async_is_taken(hass, url_path):
+    if await async_is_path_taken(hass, url_path):
         raise DashboardImportError("import_path_in_use")
 
     if url_path == DEFAULT_DASHBOARD:

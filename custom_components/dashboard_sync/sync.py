@@ -31,6 +31,7 @@ from .const import (
     DEFAULT_QUIET_PERIOD,
     DOMAIN,
     ISSUE_IMPORT_NOTICE,
+    ISSUE_RESERVED_SUFFIX,
     ISSUE_SYNC_FAILED,
     ISSUE_SYNC_PENDING,
 )
@@ -38,10 +39,12 @@ from .dashboards import (
     DashboardInfo,
     async_list_dashboards,
     async_load_dashboard_config,
+    is_server_dashboard,
     normalize_url_path,
 )
 from .export import INDEX_PATH, dashboard_path, merge_index, render_dashboard
 from .github import Author, GitHubAuthError, GitHubClient, GitHubError
+from .server import ServerDashboards
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -75,6 +78,11 @@ def commit_message(updated: Iterable[str], removed: Iterable[str]) -> str:
     return "; ".join(parts) or "Dashboards abgeglichen"
 
 
+def _editable(url_paths: Iterable[str]) -> set[str]:
+    """Pfade ohne Server-Dashboards, die nie gesichert werden."""
+    return {url_path for url_path in url_paths if not is_server_dashboard(url_path)}
+
+
 class DashboardSyncManager:
     """Verwaltet ausstehende Änderungen und führt Sicherungen aus."""
 
@@ -92,6 +100,7 @@ class DashboardSyncManager:
             entry.data[CONF_REPOSITORY],
             entry.data[CONF_BRANCH],
         )
+        self.server = ServerDashboards(hass, entry, self.client)
         self.pending: set[str] = set()
         # Aus dem Repository angelegte Dashboards und davon die, deren Hinweis
         # noch nicht bestätigt ist (url_path -> Titel)
@@ -125,9 +134,14 @@ class DashboardSyncManager:
     async def async_setup(self) -> None:
         """Zustand laden, Listener registrieren, ggf. Erst-Sicherung vormerken."""
         state = await self._store.async_load() or {}
-        self.pending = set(state.get("pending", []))
-        self.imported = set(state.get("imported", []))
-        self.import_unconfirmed = dict(state.get("import_unconfirmed", {}))
+        # Vor der Einführung der Server-Dashboards können sie vorgemerkt sein
+        self.pending = _editable(state.get("pending", []))
+        self.imported = _editable(state.get("imported", []))
+        self.import_unconfirmed = {
+            url_path: title
+            for url_path, title in state.get("import_unconfirmed", {}).items()
+            if url_path in self.imported
+        }
         self._initialized = state.get("initialized", False)
         if self.pending:
             # Direkt nach einem Neuladen kann die Liste auf der Platte veraltet
@@ -140,9 +154,12 @@ class DashboardSyncManager:
 
         if not self._initialized:
             # Erste Sicherung nach der Einrichtung: alles einmal abgleichen (D6)
-            self.pending |= set(self._known) - self.excluded
+            self.pending |= _editable(self._known) - self.excluded
             self._initialized = True
             self._async_save_state()
+
+        await self.server.async_setup()
+        self._async_update_reserved_issue()
 
         self.entry.async_on_unload(
             self.hass.bus.async_listen(
@@ -183,6 +200,7 @@ class DashboardSyncManager:
     async def async_unload(self) -> None:
         """Zustand sofort schreiben, damit ein Neuladen nichts verliert."""
         self._async_cancel_timers()
+        self.server.async_unload()
         await self._store.async_save(self._state())
 
     async def async_remove(self) -> None:
@@ -191,6 +209,8 @@ class DashboardSyncManager:
         ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SYNC_PENDING)
         ir.async_delete_issue(self.hass, DOMAIN, ISSUE_SYNC_FAILED)
         ir.async_delete_issue(self.hass, DOMAIN, ISSUE_IMPORT_NOTICE)
+        ir.async_delete_issue(self.hass, DOMAIN, ISSUE_RESERVED_SUFFIX)
+        await self.server.async_remove()
         await self._store.async_remove()
 
     # --- Änderungen erkennen -----------------------------------------------
@@ -227,6 +247,7 @@ class DashboardSyncManager:
         }
         self._known = current
         self._titles.update({u: i.title for u, i in current.items()})
+        self._async_update_reserved_issue()
         if changed:
             self.async_mark_pending(changed)
             # Gelöschte ausgeschlossene Dashboards durchlaufen keine Sicherung
@@ -235,7 +256,9 @@ class DashboardSyncManager:
     @callback
     def async_mark_pending(self, url_paths: Iterable[str]) -> None:
         """Merkt Dashboards als ausstehend vor und startet die Ruhezeit neu."""
-        new = set(url_paths) - self.excluded
+        # Auch das Aktualisieren eines Server-Dashboards meldet Lovelace. Ohne den
+        # Filter gälte es als gelöscht und seine Datei würde entfernt.
+        new = _editable(url_paths) - self.excluded
         if not new:
             return
         self._last_change = time.monotonic()
@@ -280,9 +303,10 @@ class DashboardSyncManager:
             dashboards = await async_list_dashboards(self.hass)
             self._known = dashboards
             self._titles.update({u: i.title for u, i in dashboards.items()})
+            self._async_update_reserved_issue()
             batch = set(self.pending)
             if full:
-                batch |= set(dashboards) - self.excluded
+                batch |= _editable(dashboards) - self.excluded
             if not batch:
                 return True
 
@@ -307,12 +331,13 @@ class DashboardSyncManager:
         self, batch: set[str], dashboards: dict[str, DashboardInfo]
     ) -> None:
         excluded = self.excluded
-        included = {u: i for u, i in dashboards.items() if u not in excluded}
+        included = {u: dashboards[u] for u in _editable(dashboards) - excluded}
         files: dict[str, str | None] = {}
         updated: list[str] = []
         removed: list[str] = []
 
-        for url_path in sorted(batch):
+        # _editable: letzte Sperre, Server-Dateien werden nie angefasst
+        for url_path in sorted(_editable(batch)):
             if url_path not in dashboards:
                 # in HA gelöscht: Datei entfernen
                 files[dashboard_path(url_path)] = None
@@ -379,6 +404,28 @@ class DashboardSyncManager:
                 "dashboards": ", ".join(names),
                 "repository": self.client.repository,
             },
+        )
+
+    @callback
+    def _async_update_reserved_issue(self) -> None:
+        """Hinweis auf UI-Dashboards, die wegen ihrer Endung nicht gesichert werden."""
+        names = [
+            f"{info.title} ({url_path})"
+            for url_path, info in sorted(self._known.items())
+            if is_server_dashboard(url_path)
+        ]
+        if not names:
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_RESERVED_SUFFIX)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            ISSUE_RESERVED_SUFFIX,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=ISSUE_RESERVED_SUFFIX,
+            translation_placeholders={"dashboards": ", ".join(names)},
         )
 
     # --- Aus dem Repository angelegte Dashboards ------------------------------

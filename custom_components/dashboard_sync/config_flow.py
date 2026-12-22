@@ -39,6 +39,7 @@ from .const import (
     CONF_INCLUDED,
     CONF_QUIET_PERIOD,
     CONF_REPOSITORY,
+    CONF_SERVER,
     CONF_TOKEN,
     DEFAULT_BRANCH,
     DEFAULT_QUIET_PERIOD,
@@ -46,15 +47,18 @@ from .const import (
     MAX_QUIET_PERIOD,
     MIN_QUIET_PERIOD,
 )
-from .dashboards import async_list_dashboards
+from .dashboards import async_list_dashboards, is_server_dashboard
 from .github import GitHubClient, GitHubError
 from .importer import (
     DashboardImportError,
     RepositoryDashboard,
     async_create_dashboard,
-    async_find_repository_dashboards,
+    async_filter_addable,
+    async_is_path_taken,
     async_load_repository_config,
+    async_read_repository,
 )
+from .server import ServerDashboard
 from .sync import DashboardSyncManager
 
 _LOGGER = logging.getLogger(__name__)
@@ -183,6 +187,8 @@ class DashboardSyncOptionsFlow(OptionsFlowWithReload):
     _offered: frozenset[str] = frozenset()
     # Dashboards, die im Repository liegen und hier fehlen
     _addable: Mapping[str, RepositoryDashboard] = {}
+    # Server-Dashboards im Repository
+    _server: Mapping[str, RepositoryDashboard] = {}
 
     @property
     def _manager(self) -> DashboardSyncManager | None:
@@ -195,10 +201,18 @@ class DashboardSyncOptionsFlow(OptionsFlowWithReload):
         """Optionen bearbeiten."""
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {}
+        active: list[str] = self.config_entry.options.get(CONF_SERVER, [])
+        server = active
         if user_input is not None:
             included = user_input.get(CONF_INCLUDED, [])
+            server = sorted(user_input.get(CONF_SERVER, []))
             try:
+                loaded = await self._async_load_server(
+                    [u for u in server if u not in active]
+                )
                 await self._async_add_dashboards(user_input.get(CONF_ADD, []))
+                if loaded and self._manager:
+                    await self._manager.server.async_store(loaded)
             except _AddDashboardError as err:
                 errors["base"] = err.reason
                 placeholders = {"dashboard": err.dashboard, "error": str(err)}
@@ -207,6 +221,7 @@ class DashboardSyncOptionsFlow(OptionsFlowWithReload):
                     data={
                         CONF_EXCLUDED: sorted(self._offered.difference(included)),
                         CONF_QUIET_PERIOD: int(user_input[CONF_QUIET_PERIOD]),
+                        **({CONF_SERVER: server} if server else {}),
                     }
                 )
             excluded = self._offered.difference(included)
@@ -217,7 +232,7 @@ class DashboardSyncOptionsFlow(OptionsFlowWithReload):
             quiet_period = current.get(CONF_QUIET_PERIOD, DEFAULT_QUIET_PERIOD)
 
         try:
-            await self._async_find_addable()
+            await self._async_read_repository()
         except (GitHubError, TimeoutError) as err:
             if not errors:
                 errors["base"] = "repository_unavailable"
@@ -246,6 +261,9 @@ class DashboardSyncOptionsFlow(OptionsFlowWithReload):
             suggested[CONF_ADD] = [
                 u for u in (user_input or {}).get(CONF_ADD, []) if u in self._addable
             ]
+        if server_labels := self._server_labels(active):
+            fields[probatio.Optional(CONF_SERVER)] = _dashboard_selector(server_labels)
+            suggested[CONF_SERVER] = [u for u in server if u in server_labels]
         fields[probatio.Required(CONF_QUIET_PERIOD)] = NumberSelector(
             NumberSelectorConfig(
                 min=MIN_QUIET_PERIOD,
@@ -267,7 +285,11 @@ class DashboardSyncOptionsFlow(OptionsFlowWithReload):
     async def _async_dashboard_titles(self) -> dict[str, str]:
         """Titel aller sicherbaren Dashboards, nach `url_path`."""
         dashboards = await async_list_dashboards(self.hass)
-        titles = {url_path: info.title for url_path, info in dashboards.items()}
+        titles = {
+            url_path: info.title
+            for url_path, info in dashboards.items()
+            if not is_server_dashboard(url_path)
+        }
         if manager := self._manager:
             # Gerade angelegte Dashboards schreibt HA erst nach 10 s auf die Platte
             for url_path, title in manager.import_unconfirmed.items():
@@ -275,14 +297,45 @@ class DashboardSyncOptionsFlow(OptionsFlowWithReload):
                     titles[url_path] = title
         return titles
 
-    async def _async_find_addable(self) -> None:
-        """Repository nach Dashboards durchsuchen, die hier fehlen."""
+    def _server_labels(self, active: list[str]) -> dict[str, str]:
+        """Server-Dashboards im Repository und bereits aktive, auch ohne GitHub."""
+        titles = self._manager.server.titles if self._manager else {}
+        labels = {u: f"{titles.get(u, u)} ({u})" for u in active}
+        return labels | {u: f"{d.title} ({u})" for u, d in self._server.items()}
+
+    async def _async_read_repository(self) -> None:
+        """Hinzufügbare Dashboards und Server-Dashboards im Repository suchen."""
         self._addable = {}
+        self._server = {}
         if manager := self._manager:
             async with asyncio.timeout(REPOSITORY_TIMEOUT):
-                self._addable = await async_find_repository_dashboards(
-                    self.hass, manager.client
+                dashboards = await async_read_repository(manager.client)
+            self._addable = await async_filter_addable(self.hass, dashboards)
+            self._server = {
+                u: d for u, d in dashboards.items() if is_server_dashboard(u)
+            }
+
+    async def _async_load_server(
+        self, url_paths: list[str]
+    ) -> dict[str, ServerDashboard]:
+        """Lädt und prüft neu angehakte Server-Dashboards."""
+        loaded: dict[str, ServerDashboard] = {}
+        for url_path in url_paths:
+            dashboard = self._server[url_path]
+            try:
+                if (manager := self._manager) is None:
+                    raise DashboardImportError(
+                        "import_failed", "Dashboard Sync is not loaded"
+                    )
+                if await async_is_path_taken(self.hass, url_path):
+                    raise DashboardImportError("import_path_in_use")
+                config = await async_load_repository_config(
+                    self.hass, manager.client, dashboard
                 )
+            except (DashboardImportError, GitHubError) as err:
+                raise _AddDashboardError.wrap(dashboard, err) from err
+            loaded[url_path] = ServerDashboard(dashboard, config)
+        return loaded
 
     async def _async_add_dashboards(self, url_paths: list[str]) -> None:
         """Legt die angehakten Dashboards an, nachdem alle geprüft wurden."""

@@ -144,22 +144,30 @@ class GitHubClient:
         if permissions and not permissions.get("push"):
             raise GitHubAuthError("Token has no write access", "no_write_access")
         try:
-            await self._async_get_head_commit()
+            await self.async_get_head_commit()
         except (GitHubNotFoundError, GitHubConflictError) as err:
             # 409 kommt bei einem leeren Repository ohne Commits
             raise GitHubNotFoundError(str(err), "branch_not_found") from err
 
-    async def _async_get_head_commit(self) -> str:
+    async def async_get_head_commit(self) -> str:
+        """SHA des neuesten Commits auf dem Branch."""
         ref = await self._request("GET", f"/git/ref/heads/{self.branch}")
         return ref["object"]["sha"]
 
-    async def async_get_files(self) -> tuple[str, str, dict[str, str]]:
-        """Liefert (Commit-SHA, Tree-SHA, {Pfad: Blob-SHA}) des Branches."""
-        commit_sha = await self._async_get_head_commit()
+    async def async_get_files(
+        self, *, require_complete: bool = False
+    ) -> tuple[str, str, dict[str, str]]:
+        """Liefert (Commit-SHA, Tree-SHA, {Pfad: Blob-SHA}) des Branches.
+
+        Mit `require_complete` ist eine von GitHub gekürzte Liste ein Fehler.
+        """
+        commit_sha = await self.async_get_head_commit()
         commit = await self._request("GET", f"/git/commits/{commit_sha}")
         tree_sha = commit["tree"]["sha"]
         tree = await self._request("GET", f"/git/trees/{tree_sha}?recursive=1")
         if tree.get("truncated"):
+            if require_complete:
+                raise GitHubError("GitHub returned an incomplete file list")
             _LOGGER.warning(
                 "Repository tree of %s is truncated; change detection may be "
                 "incomplete",

@@ -40,11 +40,13 @@ from custom_components.dashboard_sync.const import (
     ISSUE_IMPORT_NOTICE,
     ISSUE_SYNC_PENDING,
 )
+from custom_components.dashboard_sync.github import GitHubClient
 from custom_components.dashboard_sync.importer import (
     DashboardImportError,
     RepositoryDashboard,
     async_create_dashboard,
-    async_find_repository_dashboards,
+    async_filter_addable,
+    async_read_repository,
 )
 from custom_components.dashboard_sync.sync import DashboardSyncManager
 
@@ -177,6 +179,12 @@ async def submit(
 async def add_garten(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     result = await submit(hass, await open_options(hass, entry), ["dashboard-garten"])
     assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def async_find_repository_dashboards(
+    hass: HomeAssistant, client: GitHubClient
+) -> dict[str, RepositoryDashboard]:
+    return await async_filter_addable(hass, await async_read_repository(client))
 
 
 async def ha_config(hass: HomeAssistant, url_path: str | None) -> Any:

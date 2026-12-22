@@ -7,9 +7,10 @@ Home-Assistant-Integration, die deine im UI bearbeiteten Dashboards automatisch 
 - Schlägt eine Sicherung fehl (z. B. GitHub nicht erreichbar, Token abgelaufen), erscheint „Dashboard-Sicherung fehlgeschlagen“; die Änderungen bleiben vorgemerkt.
 - Neue Dashboards werden automatisch mitgesichert. Einzelne Dashboards kannst du in den Optionen abwählen.
 - Dashboards, die nur im Repository liegen, kannst du in den Optionen in Home Assistant anlegen.
+- Dashboards, die nur im Repository gepflegt werden sollen, zeigt Home Assistant als [Server-Dashboards](#server-dashboards-schreibgeschützt) schreibgeschützt an.
 - Als Commit-Autor steht der Name deiner Home-Assistant-Instanz (Einstellungen → System → Allgemein → Name).
 
-Automatisch gesichert wird nur von Home Assistant nach GitHub. In die andere Richtung legst du [fehlende Dashboards aus dem Repository](#dashboards-aus-dem-repository-hinzufügen) an. Dashboards, die in Home Assistant schon existieren, werden nie aus GitHub überschrieben; um einen älteren Stand zurückzuholen, kopierst du den Inhalt der Datei in den Raw-Konfigurationseditor des Dashboards.
+Automatisch gesichert wird nur von Home Assistant nach GitHub. In die andere Richtung legst du [fehlende Dashboards aus dem Repository](#dashboards-aus-dem-repository-hinzufügen) an oder zeigst [Server-Dashboards](#server-dashboards-schreibgeschützt) an. Bearbeitbare Dashboards, die in Home Assistant schon existieren, werden nie aus GitHub überschrieben; um einen älteren Stand zurückzuholen, kopierst du den Inhalt der Datei in den Raw-Konfigurationseditor des Dashboards.
 
 ## Voraussetzungen
 
@@ -59,6 +60,7 @@ Die Integration prüft Zugriff und Schreibrecht sofort. Direkt nach der Einricht
 
 - **Diese Dashboards sichern:** Standardmäßig sind alle angehakt, auch später angelegte. Entferne den Haken, um ein Dashboard nicht mehr zu sichern; seine Datei bleibt unverändert im Repository. „· GitHub“ kennzeichnet Dashboards, die aus dem Repository hinzugefügt wurden.
 - **Aus dem Repository hinzufügen:** Dashboards, die es nur im Repository gibt. Die Auswahl erscheint nur, wenn es solche gibt.
+- **Server-Dashboards (schreibgeschützt):** Dashboards mit der Endung `-srv` im Repository. Angehakte zeigt Home Assistant an, abgewählte verschwinden dort; die Datei bleibt immer erhalten. Die Auswahl erscheint nur, wenn es solche gibt.
 - **Ruhezeit:** Minuten ohne weitere Änderung bis zur Sicherung (1–1440).
 
 ## Dashboards aus dem Repository hinzufügen
@@ -75,9 +77,43 @@ Zu beachten:
 - Existiert ein Dashboard nach einer Neuinstallation auf beiden Seiten, ersetzt die erste Sicherung die Datei im Repository durch den Stand aus Home Assistant. Der alte Stand bleibt im Git-Verlauf.
 - Ein in Home Assistant gelöschtes Dashboard wird nur bis zur nächsten Sicherung angeboten; danach ist seine Datei aus dem Repository entfernt.
 
+## Server-Dashboards (schreibgeschützt)
+
+Endet der Dateiname eines Dashboards auf `-srv`, wird es nur im Repository gepflegt:
+
+| | Normales Dashboard | Server-Dashboard |
+| --- | --- | --- |
+| Datei | `dashboards/dashboard-garten.yaml` | `dashboards/garten-srv.yaml` |
+| In Home Assistant bearbeiten | ja | nein |
+| Richtung | Home Assistant → GitHub | GitHub → Home Assistant |
+| Kommentare und Formatierung der Datei | gehen bei der nächsten Sicherung verloren | bleiben erhalten |
+
+So richtest du eins ein:
+
+1. Im Repository eine Datei wie `dashboards/garten-srv.yaml` mit der Dashboard-Konfiguration (`views:` …) anlegen.
+2. Optional in `dashboards.yaml` unter `dashboards:` Titel, Icon und Sichtbarkeit eintragen. Ohne Eintrag heißt das Dashboard „Garten“.
+   ```yaml
+   - url_path: garten-srv
+     title: Garten
+     icon: mdi:flower
+     show_in_sidebar: true
+     require_admin: false
+   ```
+3. In den Optionen unter **Server-Dashboards** anhaken und speichern.
+
+Änderungen im Repository übernimmt Home Assistant alle 5 Minuten oder sofort mit `dashboard_sync.sync_now`. Ist GitHub nicht erreichbar oder die Datei fehlerhaft, bleibt der letzte gültige Stand sichtbar; fehlerhafte Dateien erscheinen unter **Reparaturen**. Löschst du die Datei, verschwindet das Dashboard, bis sie zurückkehrt.
+
+Zu beachten:
+
+- Wer in das Repository schreiben darf, bestimmt den Inhalt dieser Dashboards.
+- `!secret` und `!include` sind nicht erlaubt.
+- Kommentare in `dashboards.yaml` gehen verloren, weil die Sicherung diese Datei neu schreibt.
+- Die Dashboards werden von Dashboard Sync bereitgestellt. Entfernst oder deaktivierst du die Integration, verschwinden sie aus Home Assistant; die Dateien bleiben.
+- Legst du in der Oberfläche selbst ein Dashboard mit der Endung `-srv` an, wird es nicht gesichert. Darauf weist ein Eintrag unter **Reparaturen** hin.
+
 ## Dienst
 
-`dashboard_sync.sync_now` gleicht alle eingeschlossenen Dashboards sofort mit dem Repository ab und committet Unterschiede – z. B. für eine nächtliche Automation:
+`dashboard_sync.sync_now` gleicht alle eingeschlossenen Dashboards sofort mit dem Repository ab, committet Unterschiede und aktualisiert die aktiven Server-Dashboards – z. B. für eine nächtliche Automation:
 
 ```yaml
 action: dashboard_sync.sync_now
@@ -90,16 +126,17 @@ dashboards.yaml              Liste aller Dashboards im Repository: url_path, Tit
 dashboards/
   lovelace.yaml              Standard-Dashboard
   dashboard-energie.yaml     ein YAML pro Dashboard, benannt nach dem url_path
+  garten-srv.yaml            Server-Dashboard, wird von der Integration nie geändert
 ```
 
-Wird ein Dashboard in Home Assistant gelöscht, entfernt die nächste Sicherung seine Datei.
+Wird ein Dashboard in Home Assistant gelöscht, entfernt die nächste Sicherung seine Datei. Für Server-Dashboards gilt das nicht.
 
 ## Hinweise
 
 - **Datenschutz:** Dashboards können interne Adressen, Namen oder Kamera-Links enthalten. Nutze ein privates Repository.
 - **Token:** Home Assistant speichert das Token in seiner Konfiguration (`.storage`); es ist damit auch in HA-Backups enthalten. Gib ihm daher nur die oben genannten Rechte.
 - **YAML-Dashboards** (in `configuration.yaml` definiert) werden nicht gesichert – sie sind bereits Dateien.
-- Änderungen direkt im Repository werden bei der nächsten Sicherung des jeweiligen Dashboards überschrieben; Home Assistant ist maßgeblich.
+- Änderungen direkt im Repository werden bei der nächsten Sicherung des jeweiligen Dashboards überschrieben; Home Assistant ist maßgeblich. Ausgenommen sind Server-Dashboards.
 
 ## Entwicklung
 

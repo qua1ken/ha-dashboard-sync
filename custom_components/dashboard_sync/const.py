@@ -14,6 +14,8 @@ CONF_EXCLUDED: Final = "excluded_dashboards"
 CONF_INCLUDED: Final = "included_dashboards"
 # Nur Formularfeld: Dashboards, die aus dem Repository angelegt werden sollen
 CONF_ADD: Final = "add_dashboards"
+# Aktive Server-Dashboards (url_path-Liste); fehlt, wenn keine aktiv sind
+CONF_SERVER: Final = "server_dashboards"
 CONF_QUIET_PERIOD: Final = "quiet_period"
 
 DEFAULT_BRANCH: Final = "main"
@@ -27,6 +29,11 @@ DEFAULT_DASHBOARD: Final = "lovelace"
 ISSUE_SYNC_PENDING: Final = "sync_pending"
 ISSUE_SYNC_FAILED: Final = "sync_failed"
 ISSUE_IMPORT_NOTICE: Final = "import_notice"
+ISSUE_SERVER_INVALID: Final = "server_dashboard_invalid"
+ISSUE_RESERVED_SUFFIX: Final = "reserved_suffix"
+
+# Dashboards mit dieser Endung werden nur im Repository gepflegt
+SERVER_SUFFIX: Final = "-srv"
 
 SERVICE_SYNC_NOW: Final = "sync_now"
 

@@ -8,6 +8,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, SERVICE_SYNC_NOW
+from .github import GitHubError
 from .sync import DashboardSyncConfigEntry, DashboardSyncManager, get_manager
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -22,11 +23,18 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="not_loaded"
             )
+        error: GitHubError | None = None
+        try:
+            await manager.server.async_refresh()
+        except GitHubError as err:
+            error = err
         if not await manager.async_sync(full=True):
+            error = manager.last_error
+        if error is not None:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="sync_failed",
-                translation_placeholders={"error": str(manager.last_error)},
+                translation_placeholders={"error": str(error)},
             )
 
     hass.services.async_register(DOMAIN, SERVICE_SYNC_NOW, async_sync_now)

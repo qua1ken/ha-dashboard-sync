@@ -49,11 +49,13 @@
         "data": {
           "included_dashboards": "Back up these dashboards",
           "add_dashboards": "Add from the repository",
+          "server_dashboards": "Server dashboards (read-only)",
           "quiet_period": "Quiet period"
         },
         "data_description": {
           "included_dashboards": "Clear a dashboard to stop backing it up; its file stays in the repository unchanged. Dashboards you create later are backed up automatically. “· GitHub” marks dashboards that were added from the repository.",
           "add_dashboards": "These dashboards exist only in the repository. Selected ones are created in Home Assistant and backed up from then on. Custom cards and entities they use are not added.",
+          "server_dashboards": "Dashboards whose file name ends in “-srv” are maintained in the repository only. Selected ones are shown in Home Assistant, cannot be edited there and follow changes in the repository within 5 minutes. Their files are never changed.",
           "quiet_period": "Minutes without further dashboard changes before the backup runs."
         }
       }
@@ -124,6 +126,14 @@
           "not_loaded": "Dashboard Sync is not loaded."
         }
       }
+    },
+    "server_dashboard_invalid": {
+      "title": "Server dashboards could not be updated",
+      "description": "These server dashboards in {repository} could not be loaded:\n\n{problems}\n\nIf there was a working version before, it stays visible. Correct the file in the repository, or free the path in Home Assistant if it is already in use. This notice disappears after the next successful update."
+    },
+    "reserved_suffix": {
+      "title": "Dashboards with the ending “-srv” are not backed up",
+      "description": "These dashboards were created in Home Assistant, but their path ends in “-srv”: {dashboards}.\n\nThis ending is reserved for dashboards that are maintained in the repository only, so they are not backed up.\n\nIf the dashboard already exists in the repository, delete it in Home Assistant and then select it under “Server dashboards” in the Dashboard Sync options. The file in the repository is kept. Otherwise, create the dashboard again with a different path."
     }
   },
   "services": {

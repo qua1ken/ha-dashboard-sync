@@ -46,6 +46,7 @@ class FakeGitHub:
     can_push: bool = True
     exists: bool = True
     reachable: bool = True
+    truncated: bool = False
     # Fehler-Injektion: (Methode, Pfad-Regex) -> HTTP-Status
     failures: dict[tuple[str, str], int] = field(default_factory=dict)
     # Wird vor dem Ref-Update aufgerufen (z. B. um einen parallelen Push zu simulieren)
@@ -148,7 +149,9 @@ class FakeGitHub:
                 {"path": p, "type": "blob", "sha": git_blob_sha(c), "mode": "100644"}
                 for p, c in sorted(self.trees[m[1]].items())
             ]
-            return self._resp(method, url, 200, {"tree": tree, "truncated": False})
+            return self._resp(
+                method, url, 200, {"tree": tree, "truncated": self.truncated}
+            )
 
         if method == "GET" and (m := re.fullmatch(r"/git/blobs/(\w+)", sub)):
             for files in self.trees.values():

@@ -77,7 +77,12 @@ def test_config_flow_fields_are_translated() -> None:
     for field in ("repository", "branch", "token"):
         assert f"config.step.user.data.{field}" in STRINGS
     assert "config.step.reauth_confirm.data.token" in STRINGS
-    for field in ("included_dashboards", "add_dashboards", "quiet_period"):
+    for field in (
+        "included_dashboards",
+        "add_dashboards",
+        "server_dashboards",
+        "quiet_period",
+    ):
         assert f"options.step.init.data.{field}" in STRINGS
         assert f"options.step.init.data_description.{field}" in STRINGS
     for error in (
@@ -87,6 +92,16 @@ def test_config_flow_fields_are_translated() -> None:
         "import_failed",
     ):
         assert f"options.error.{error}" in STRINGS
+
+
+def test_server_issues_are_translated() -> None:
+    for key, placeholders in (
+        ("server_dashboard_invalid", {"repository", "problems"}),
+        ("reserved_suffix", {"dashboards"}),
+    ):
+        assert f"issues.{key}.title" in STRINGS
+        description = STRINGS[f"issues.{key}.description"]
+        assert set(PLACEHOLDER.findall(description)) == placeholders
 
 
 def test_import_notice_is_translated() -> None:

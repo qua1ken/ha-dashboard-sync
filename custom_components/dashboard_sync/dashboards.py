@@ -12,7 +12,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
-from .const import DEFAULT_DASHBOARD
+from .const import DEFAULT_DASHBOARD, SERVER_SUFFIX
 
 STORAGE_VERSION = 1
 DASHBOARDS_KEY = "lovelace_dashboards"
@@ -36,6 +36,14 @@ class DashboardInfo:
 def normalize_url_path(url_path: str | None) -> str:
     """`lovelace_updated` meldet das alte Standard-Dashboard mit `None`."""
     return url_path or DEFAULT_DASHBOARD
+
+
+def is_server_dashboard(url_path: str) -> bool:
+    """Ob das Dashboard im Repository gepflegt wird und hier schreibgeschützt ist.
+
+    Dateien solcher Dashboards darf diese Integration nie schreiben oder löschen.
+    """
+    return url_path.endswith(SERVER_SUFFIX)
 
 
 def _store(hass: HomeAssistant, key: str) -> Store[dict[str, Any]]:

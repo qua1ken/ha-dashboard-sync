@@ -49,11 +49,13 @@
         "data": {
           "included_dashboards": "Diese Dashboards sichern",
           "add_dashboards": "Aus dem Repository hinzufügen",
+          "server_dashboards": "Server-Dashboards (schreibgeschützt)",
           "quiet_period": "Ruhezeit"
         },
         "data_description": {
           "included_dashboards": "Abgewählte Dashboards werden nicht mehr gesichert; ihre Dateien bleiben unverändert im Repository. Später angelegte Dashboards werden automatisch gesichert. „· GitHub“ kennzeichnet Dashboards, die aus dem Repository hinzugefügt wurden.",
           "add_dashboards": "Diese Dashboards gibt es nur im Repository. Angehakte werden in Home Assistant angelegt und ab dann gesichert. Benutzerdefinierte Karten und Entitäten, die sie verwenden, werden nicht mit angelegt.",
+          "server_dashboards": "Dashboards, deren Dateiname auf „-srv“ endet, werden nur im Repository gepflegt. Angehakte erscheinen in Home Assistant, lassen sich dort nicht bearbeiten und übernehmen Änderungen aus dem Repository innerhalb von 5 Minuten. Ihre Dateien werden nie verändert.",
           "quiet_period": "Minuten ohne weitere Dashboard-Änderung, bevor gesichert wird."
         }
       }
@@ -124,6 +126,14 @@
           "not_loaded": "Dashboard Sync ist nicht geladen."
         }
       }
+    },
+    "server_dashboard_invalid": {
+      "title": "Server-Dashboards konnten nicht aktualisiert werden",
+      "description": "Diese Server-Dashboards in {repository} konnten nicht geladen werden:\n\n{problems}\n\nGab es vorher einen funktionierenden Stand, bleibt er sichtbar. Korrigiere die Datei im Repository oder gib den Pfad in Home Assistant frei, falls er schon belegt ist. Der Hinweis verschwindet nach der nächsten erfolgreichen Aktualisierung."
+    },
+    "reserved_suffix": {
+      "title": "Dashboards mit der Endung „-srv“ werden nicht gesichert",
+      "description": "Diese Dashboards wurden in Home Assistant angelegt, ihr Pfad endet aber auf „-srv“: {dashboards}.\n\nDie Endung ist für Dashboards reserviert, die nur im Repository gepflegt werden. Deshalb werden sie nicht gesichert.\n\nLiegt das Dashboard schon im Repository, lösche es in Home Assistant und hake es danach in den Optionen von Dashboard Sync unter „Server-Dashboards“ an. Die Datei im Repository bleibt erhalten. Andernfalls lege das Dashboard mit einem anderen Pfad neu an."
     }
   },
   "services": {
