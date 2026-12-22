@@ -1,0 +1,54 @@
+name: Release
+
+# Veröffentlicht ein Release, sobald auf main eine neue Minor- oder
+# Major-Version (x.y.0) im Manifest steht. Patch-Versionen lösen keins aus.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version custom_components/dashboard_sync/manifest.json)
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.0$ ]]; then
+            echo "$version: kein Release (nur für x.y.0)"
+            exit 0
+          fi
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -qxF "v$version" <<< "$releases"; then
+            echo "v$version ist bereits veröffentlicht"
+            exit 0
+          fi
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+  tests:
+    needs: check
+    if: needs.check.outputs.tag != ''
+    uses: ./.github/workflows/tests.yml
+
+  release:
+    needs: [check, tests]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "$TAG" --generate-notes

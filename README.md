@@ -93,3 +93,7 @@ uv pip install --python .venv -r requirements_test.txt
 .venv/bin/pytest
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 ```
+
+### Versionen und Releases
+
+Die Version steht in `manifest.json` und `pyproject.toml`. Kommt eine neue Minor- oder Major-Version (`x.y.0`) auf `main`, veröffentlicht der Workflow `release.yml` nach erfolgreichen Tests automatisch das Release `vx.y.0`. Patch-Versionen (`x.y.1`, `x.y.2`, …) erzeugen kein Release und erscheinen in Home Assistant daher nicht als Update; sie sind im nächsten Release enthalten.
